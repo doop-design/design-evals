@@ -122,7 +122,7 @@ export async function renderDesign(
       result.checks.push(...(await runChecks(opened, viewport, evalCase)))
       result.slop ??= await slopFeatures(opened.page)
       if (evalCase.kit) {
-        const metrics = scoreBrand(await sampleBrand(opened.page, evalCase.kit.logoUrl), evalCase.kit)
+        const metrics = scoreBrand(await sampleBrand(opened.page, evalCase.kit.logoUrls), evalCase.kit)
         result.checks.push(...brandChecks(viewport, metrics))
         result.brand ??= metrics
       }

@@ -4,3 +4,5 @@ runs/
 runs-*.log
 .cache/
 cmp-*.log
+suites/zoom/assets/zoom/*.jpg
+suites/zoom/assets/zoom/logo*.svg

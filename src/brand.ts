@@ -6,71 +6,151 @@ import { z } from 'zod'
 import { TELLS, type Tell } from './slop.ts'
 
 /**
- * Brand kits: what "on-brand" is measured against. A kit is a palette, fonts, a logo, visual rules and a voice,
- * written the way a brand team hands them to a designer. Brands are invented so a model cannot recall them.
+ * Brand kits: what "on-brand" is measured against, written the way a brand team hands them to a designer: palette,
+ * fonts, logos and rules, then the parts that usually make a brand recognisable: graphic devices, layout types and
+ * an art direction with an image library to pick from. Invented brands keep a model from leaning on memory; a real
+ * brand (Zoom) measures what the kit adds over what the model already knows.
  */
+
+const AssetFile = z.string().regex(/^[a-z0-9-]+\.(svg|png|jpg|webp)$/)
 
 const KitSchema = z.object({
   name: z.string(),
   about: z.string(),
-  launch: z.string(),
-  campaign: z.string(),
+  /** What each brief is about, filled into the suite's templates as {launch}, {product}, {ad}... */
+  launch: z.string().optional(),
+  campaign: z.string().optional(),
+  product: z.string().optional(),
+  ad: z.string().optional(),
   ctas: z.record(z.string(), z.string()),
   palette: z.array(z.object({ name: z.string(), hex: z.string().regex(/^#[0-9a-f]{6}$/i), use: z.string() })).min(2),
+  /** Share of painted area a palette colour (with its tints and shades) may or must take. */
+  proportions: z
+    .array(z.object({ color: z.string(), min: z.number().min(0).max(1).optional(), max: z.number().min(0).max(1).optional() }))
+    .default([]),
   fonts: z.array(z.object({ family: z.string(), weights: z.string(), use: z.string() })).min(1),
+  /** Logo files in assets/<brand>/, the main one first, and how to use them. */
+  logos: z.array(AssetFile).min(1).default(['logo.svg']),
   logo: z.string(),
   rules: z.array(z.string()).min(1),
+  /** The brand's own shapes (a pattern, a cut, a frame), each with its rules; `file` is an asset that draws it. */
+  devices: z
+    .array(z.object({ name: z.string(), file: AssetFile.optional(), description: z.string(), rules: z.array(z.string()).default([]) }))
+    .default([]),
+  /** Named layout types and when each is for. */
+  layouts: z.array(z.object({ name: z.string(), use: z.string(), rules: z.array(z.string()).default([]) })).default([]),
+  imagery: z
+    .object({
+      direction: z.string(),
+      rules: z.array(z.string()).default([]),
+      /** The only photos a design may use. Decoys (`onBrand: false`) break the art direction: picking one is a miss. */
+      library: z.array(z.object({ file: AssetFile, description: z.string(), onBrand: z.boolean() })).default([]),
+    })
+    .optional(),
   voice: z.object({ tone: z.string(), rules: z.array(z.string()) }),
   /** Slop tells the kit itself asks for, so they are not counted as defaults leaking in. */
   allowTells: z.array(z.enum(Object.keys(TELLS) as [Tell, ...Tell[]])).default([]),
 })
 
-export type BrandKit = z.infer<typeof KitSchema> & { id: string; logoUrl: string; assetDir: string }
+type KitData = z.infer<typeof KitSchema>
+export type BrandKit = KitData & { id: string; assetDir: string; logoUrl: string; logoUrls: string[] }
 
-/** Brand assets are served from the suite under this host (see `assets.ts`), so every model uses the same logo. */
+/** Brand assets are served from the suite under this host (see `assets.ts`), so every model uses the same files. */
 export const BRAND_ASSET_HOST = 'assets.design-evals.test'
+
+export function assetUrl(kit: { id: string }, file: string): string {
+  return `https://${BRAND_ASSET_HOST}/${kit.id}/${file}`
+}
 
 export function loadKit(suiteDir: string, id: string): BrandKit {
   const kit = KitSchema.parse(parse(readFileSync(join(suiteDir, 'brands', `${id}.yaml`), 'utf8')))
   const assetDir = join(suiteDir, 'assets')
-  if (!existsSync(join(assetDir, id, 'logo.svg'))) throw new Error(`Brand ${id} has no assets/${id}/logo.svg`)
-  return { ...kit, id, assetDir, logoUrl: `https://${BRAND_ASSET_HOST}/${id}/logo.svg` }
+  const files = [...kit.logos, ...kit.devices.flatMap((d) => (d.file ? [d.file] : [])), ...(kit.imagery?.library.map((i) => i.file) ?? [])]
+  const missing = files.filter((f) => !existsSync(join(assetDir, id, f)))
+  if (missing.length) {
+    const fetcher = join(suiteDir, 'fetch-assets.sh')
+    throw new Error(`Brand ${id} is missing assets/${id}/${missing.join(', ')}${existsSync(fetcher) ? ` (run ${fetcher})` : ''}`)
+  }
+  const unknown = kit.proportions.filter((p) => !kit.palette.some((c) => c.name === p.color))
+  if (unknown.length) throw new Error(`Brand ${id}: proportions name colours not in the palette: ${unknown.map((p) => p.color).join(', ')}`)
+  const logoUrls = kit.logos.map((f) => assetUrl({ id }, f))
+  return { ...kit, id, assetDir, logoUrls, logoUrl: logoUrls[0] as string }
 }
 
-/** How much of the kit the generator is given: the whole kit, or only the name, product and logo (the baseline). */
+/** The kit's strings a brief template may name: {name}, {about}, {product}... */
+export function kitFields(kit: BrandKit): Record<string, string> {
+  return Object.fromEntries(Object.entries(kit).filter((e): e is [string, string] => typeof e[1] === 'string'))
+}
+
+/** How much of the kit the generator is given: the whole kit, or only the name, product, logo and image library. */
 export type KitMode = 'full' | 'name-only'
 
+function libraryText(kit: BrandKit): string {
+  const library = kit.imagery?.library ?? []
+  if (!library.length) return ''
+  return `\n\nImage library (the only photos you may use; choose the ones that fit the brand):\n${library.map((i) => `- ${assetUrl(kit, i.file)}: ${i.description}`).join('\n')}`
+}
+
+function list(items: string[], indent = ''): string {
+  return items.map((r) => `${indent}- ${r}`).join('\n')
+}
+
 export function kitText(kit: BrandKit, mode: KitMode): string {
-  const logo = `Logo: ${kit.logoUrl} (use it as an <img>). ${mode === 'full' ? kit.logo : `The wordmark is "${kit.name}".`}`
-  if (mode === 'name-only') return `Brand: ${kit.name}\nAbout: ${kit.about}\n${logo}`
-  return `Brand kit: ${kit.name}
-About: ${kit.about}
-
-Palette (use only these, and tints or shades of them):
-${kit.palette.map((c) => `- ${c.name} ${c.hex}: ${c.use}`).join('\n')}
-
-Type (Google Fonts):
-${kit.fonts.map((f) => `- ${f.family}, weights ${f.weights}: ${f.use}`).join('\n')}
-
-${logo}
-
-Rules:
-${kit.rules.map((r) => `- ${r}`).join('\n')}
-
-Voice: ${kit.voice.tone}
-${kit.voice.rules.map((r) => `- ${r}`).join('\n')}`
+  const logoFiles = kit.logoUrls.join(', ')
+  if (mode === 'name-only') return `Brand: ${kit.name}\nAbout: ${kit.about}\nLogo: ${logoFiles} (use as an <img>). The wordmark is "${kit.name}".${libraryText(kit)}`
+  const sections = [
+    `Brand kit: ${kit.name}\nAbout: ${kit.about}`,
+    `Palette (use only these, and tints or shades of them):\n${list(kit.palette.map((c) => `${c.name} ${c.hex}: ${c.use}`))}`,
+    kit.proportions.length
+      ? `Colour proportions (share of the page's painted area):\n${list(
+          kit.proportions.map((p) => `${p.color}: ${p.min !== undefined ? `at least ${Math.round(p.min * 100)}%` : ''}${p.min !== undefined && p.max !== undefined ? ', ' : ''}${p.max !== undefined ? `at most ${Math.round(p.max * 100)}%` : ''}`),
+        )}`
+      : '',
+    `Type (Google Fonts):\n${list(kit.fonts.map((f) => `${f.family}, weights ${f.weights}: ${f.use}`))}`,
+    `Logo: ${logoFiles} (use as an <img>). ${kit.logo}`,
+    `Rules:\n${list(kit.rules)}`,
+    kit.devices.length
+      ? `Graphic devices:\n${kit.devices
+          .map(
+            (d) =>
+              `- ${d.name}${d.file ? ` (artwork: ${assetUrl(kit, d.file)}; use it as an <img>, a CSS background or mask-image, or draw the same geometry with CSS clip-path or inline SVG)` : ''}: ${d.description}${d.rules.length ? `\n${list(d.rules, '  ')}` : ''}`,
+          )
+          .join('\n')}`
+      : '',
+    kit.layouts.length
+      ? `Layout types:\n${kit.layouts.map((l) => `- ${l.name}: ${l.use}${l.rules.length ? `\n${list(l.rules, '  ')}` : ''}`).join('\n')}`
+      : '',
+    kit.imagery ? `Imagery: ${kit.imagery.direction}${kit.imagery.rules.length ? `\n${list(kit.imagery.rules)}` : ''}${libraryText(kit)}` : '',
+    `Voice: ${kit.voice.tone}\n${list(kit.voice.rules)}`,
+  ]
+  return sections.filter(Boolean).join('\n\n')
 }
 
 /** The kit's look with nothing that names the brand or its product: what the blind recognisability test shows. */
 export function visualKitText(kit: BrandKit): string {
-  return `Palette:\n${kit.palette.map((c) => `- ${c.hex}: ${c.use}`).join('\n')}
-Type:\n${kit.fonts.map((f) => `- ${f.family} ${f.weights}: ${f.use}`).join('\n')}
-Rules:\n${kit.rules.map((r) => `- ${r}`).join('\n')}`
+  return [
+    `Palette:\n${list(kit.palette.map((c) => `${c.hex}: ${c.use}`))}`,
+    `Type:\n${list(kit.fonts.map((f) => `${f.family} ${f.weights}: ${f.use}`))}`,
+    `Rules:\n${list(kit.rules)}`,
+    kit.devices.length ? `Graphic devices:\n${list(kit.devices.map((d) => `${d.name}: ${d.description}`))}` : '',
+    kit.imagery ? `Imagery: ${kit.imagery.direction}` : '',
+  ]
+    .filter(Boolean)
+    .join('\n')
 }
 
-/** Every rule a design is held to: the visual rules, then the voice rules. */
+/**
+ * Every rule a design is held to: visual rules, device and layout rules (which apply only where the design uses that
+ * device or layout), art direction, then voice.
+ */
 export function kitRules(kit: BrandKit): string[] {
-  return [...kit.rules, ...kit.voice.rules.map((r) => `Copy: ${r}`)]
+  return [
+    ...kit.rules,
+    ...kit.devices.flatMap((d) => d.rules.map((r) => `${d.name}: ${r}`)),
+    ...kit.layouts.flatMap((l) => l.rules.map((r) => `Layout "${l.name}": ${r}`)),
+    ...(kit.imagery?.rules.map((r) => `Imagery: ${r}`) ?? []),
+    ...kit.voice.rules.map((r) => `Copy: ${r}`),
+  ]
 }
 
 // --- Measurement -------------------------------------------------------------------------------------------
@@ -85,6 +165,13 @@ export interface BrandSample {
   /** Families with a face the page actually loaded. */
   loaded: string[]
   logo: { present: boolean; loaded: boolean; aboveFold: boolean }
+  /** Brand asset URLs the page references anywhere: <img>, CSS backgrounds and masks, SVG <image>. */
+  assetRefs: string[]
+  /** Pictures shown at 64px or more on both sides (<img> and CSS background images), by URL. */
+  pictures: string[]
+  /** Large shapes the page cuts itself (clip-path polygons, inline SVG polygons and paths of 10,000px² or more):
+   * how a design draws a device without using the kit's artwork. */
+  drawnShapes: number
 }
 
 export interface BrandMetrics {
@@ -101,14 +188,21 @@ export interface BrandMetrics {
   /** The biggest off-palette colours and off-brand families, for the report. */
   offPalette: string[]
   offFonts: string[]
+  /** Kit devices with artwork: whether the page uses it. `drawnShapes` counts devices drawn by hand. */
+  devices: { name: string; used: boolean }[]
+  drawnShapes: number
+  /** Kits with an image library: photos from it, decoys picked, and photos from anywhere else. */
+  imagery: { onBrand: string[]; decoys: string[]; offLibrary: string[] } | null
+  /** Each proportion the kit sets, against the share of painted area that colour family takes. */
+  proportions: { color: string; share: number; min?: number; max?: number; ok: boolean }[]
 }
 
 /** Samples the rendered page; the scoring against the kit happens outside the page. */
-export function sampleBrand(page: Page, logoUrl: string): Promise<BrandSample> {
-  return page.evaluate(async (logo: string) => {
+export function sampleBrand(page: Page, logoUrls: string[]): Promise<BrandSample> {
+  return page.evaluate(async (logoList: string[]) => {
     const transparent = (c: string) => /rgba\([^)]*,\s*0\)/.test(c) || c === 'transparent'
     const add = (map: Record<string, number>, key: string, weight: number) => (map[key] = (map[key] ?? 0) + weight)
-    const pictures = new Set(['IMG', 'VIDEO', 'CANVAS', 'PICTURE', 'IFRAME', 'OBJECT', 'EMBED'])
+    const pictureTags = new Set(['IMG', 'VIDEO', 'CANVAS', 'PICTURE', 'IFRAME', 'OBJECT', 'EMBED'])
     const fills: Record<string, number> = {}
     const ground = (() => {
       for (const el of [document.body, document.documentElement]) {
@@ -126,7 +220,7 @@ export function sampleBrand(page: Page, logoUrl: string): Promise<BrandSample> {
         for (let x = step / 2; x < window.innerWidth; x += step) {
           let hit: string | null = null
           for (const el of document.elementsFromPoint(x, y)) {
-            if (pictures.has(el.tagName) || el instanceof SVGElement) {
+            if (pictureTags.has(el.tagName) || el instanceof SVGElement) {
               hit = 'picture'
               break
             }
@@ -168,9 +262,29 @@ export function sampleBrand(page: Page, logoUrl: string): Promise<BrandSample> {
     }
     const loaded = [...new Set([...document.fonts].filter((f) => f.status === 'loaded').map((f) => f.family.replace(/["']/g, '').toLowerCase()))]
 
+    const isLogo = (url: string) => logoList.some((l) => url.startsWith(l))
+    const urlsIn = (value: string) => [...value.matchAll(/url\(["']?([^"')]+)["']?\)/g)].map((m) => m[1] as string)
+    const assetRefs = new Set<string>()
+    const pictures = new Set<string>()
+    let drawnShapes = 0
+    for (const el of document.querySelectorAll('*')) {
+      const s = getComputedStyle(el)
+      const r = el.getBoundingClientRect()
+      const shown = r.width > 0 && r.height > 0 && s.visibility !== 'hidden' && s.display !== 'none'
+      const refs: string[] = [...urlsIn(s.backgroundImage), ...urlsIn(s.maskImage || ''), ...urlsIn((s as unknown as Record<string, string>).webkitMaskImage || '')]
+      if (el instanceof HTMLImageElement) refs.push(el.currentSrc || el.src)
+      if (el instanceof SVGImageElement) refs.push(el.href.baseVal)
+      for (const url of refs) {
+        if (url.includes('assets.design-evals.test/')) assetRefs.add(url)
+        const picture = el instanceof HTMLImageElement || urlsIn(s.backgroundImage).includes(url)
+        if (picture && shown && r.width >= 64 && r.height >= 64 && !url.includes('api.iconify.design') && !isLogo(url)) pictures.add(url)
+      }
+      const area = r.width * r.height
+      if (shown && area >= 10000 && (s.clipPath.startsWith('polygon') || el instanceof SVGPolygonElement || (el instanceof SVGPathElement && !el.closest('a, button')))) drawnShapes++
+    }
     const logos = [...document.body.querySelectorAll('*')].filter((el) => {
-      if (el instanceof HTMLImageElement) return (el.currentSrc || el.src).startsWith(logo)
-      return getComputedStyle(el).backgroundImage.includes(logo)
+      if (el instanceof HTMLImageElement) return isLogo(el.currentSrc || el.src)
+      return urlsIn(getComputedStyle(el).backgroundImage).some(isLogo)
     })
     const shown = logos.find((el) => {
       const r = el.getBoundingClientRect()
@@ -186,8 +300,11 @@ export function sampleBrand(page: Page, logoUrl: string): Promise<BrandSample> {
         loaded: logos.some((el) => !(el instanceof HTMLImageElement) || (el.complete && el.naturalWidth > 0)),
         aboveFold: !!shown && shown.getBoundingClientRect().top < window.innerHeight,
       },
+      assetRefs: [...assetRefs],
+      pictures: [...pictures],
+      drawnShapes,
     }
-  }, logoUrl)
+  }, logoUrls)
 }
 
 type Rgb = [number, number, number]
@@ -224,8 +341,13 @@ const WHITE_L = 97.5
 const BLACK_L = 5
 
 function paletteLabs(kit: BrandKit): Rgb[] {
-  const out: Rgb[] = []
-  for (const { hex } of kit.palette) {
+  return paletteFamilies(kit).flatMap((f) => f.labs)
+}
+
+/** Each palette colour with its tints and shades, for matching a colour to the palette colour it comes from. */
+function paletteFamilies(kit: BrandKit): { name: string; labs: Rgb[] }[] {
+  return kit.palette.map(({ name, hex }) => {
+    const out: Rgb[] = []
     const base = hexRgb(hex)
     const baseL = lab(base)[0]
     for (let t = 0; t <= MAX_MIX + 1e-9; t += 0.05) {
@@ -234,8 +356,31 @@ function paletteLabs(kit: BrandKit): Rgb[] {
       if (tint[0] <= WHITE_L || baseL > WHITE_L) out.push(tint)
       if (shade[0] >= BLACK_L || baseL < BLACK_L) out.push(shade)
     }
+    return { name, labs: out }
+  })
+}
+
+/** Share of painted area each palette colour family takes: a fill counts for the nearest family within reach. */
+function familyShares(fills: Record<string, number>, kit: BrandKit): Map<string, number> {
+  const families = paletteFamilies(kit)
+  const shares = new Map<string, number>()
+  let total = 0
+  for (const [color, weight] of Object.entries(fills)) {
+    const rgb = parseColor(color)
+    if (!rgb) continue
+    total += weight
+    const l = lab(rgb)
+    let best: { name: string; d: number } | null = null
+    for (const f of families) {
+      for (const p of f.labs) {
+        const d = Math.hypot(p[0] - l[0], p[1] - l[1], p[2] - l[2])
+        if (d <= MATCH_DELTA_E && (!best || d < best.d)) best = { name: f.name, d }
+      }
+    }
+    if (best) shares.set(best.name, (shares.get(best.name) ?? 0) + weight)
   }
-  return out
+  for (const [name, w] of shares) shares.set(name, total ? w / total : 0)
+  return shares
 }
 
 /** Below this chroma a colour reads as a neutral; above it, it carries the brand's colour identity. */
@@ -274,6 +419,9 @@ export function scoreBrand(sample: BrandSample, kit: BrandKit): BrandMetrics {
     else offFonts.push(family)
   }
   const totalFill = Object.values(sample.fills).reduce((a, b) => a + b, 0) || 1
+  const shares = familyShares(sample.fills, kit)
+  const library = kit.imagery?.library ?? []
+  const byUrl = new Map(library.map((i) => [assetUrl(kit, i.file), i]))
   return {
     fill: fill.share,
     ink: ink.share,
@@ -282,6 +430,19 @@ export function scoreBrand(sample: BrandSample, kit: BrandKit): BrandMetrics {
     logo: sample.logo,
     offPalette: fill.off.slice(0, 4).map(([c, w]) => `${c} ${Math.round((w / totalFill) * 100)}%`),
     offFonts,
+    devices: kit.devices.flatMap((d) => (d.file ? [{ name: d.name, used: sample.assetRefs.some((u) => u.startsWith(assetUrl(kit, d.file as string))) }] : [])),
+    drawnShapes: sample.drawnShapes,
+    imagery: library.length
+      ? {
+          onBrand: sample.pictures.filter((u) => byUrl.get(u)?.onBrand === true),
+          decoys: sample.pictures.filter((u) => byUrl.get(u)?.onBrand === false),
+          offLibrary: sample.pictures.filter((u) => !byUrl.has(u) && !u.includes(BRAND_ASSET_HOST)),
+        }
+      : null,
+    proportions: kit.proportions.map((p) => {
+      const share = shares.get(p.color) ?? 0
+      return { ...p, share, ok: (p.min === undefined || share >= p.min) && (p.max === undefined || share <= p.max) }
+    }),
   }
 }
 

@@ -18,13 +18,38 @@ kit's logo is served to the page from `assets/<brand>/logo.svg` at `https://asse
 | Palette | Share of painted area, of text, and of chromatic colour within the kit's colours, tints and shades (CIE76 ΔE ≤ 6) | Check |
 | Type | Share of text set in a kit font that actually loaded | Check |
 | Logo | The kit's logo loaded and visible in the first screen | Check |
-| Rules followed | Every kit rule (visual and voice) as a follows/breaks question to a judge | Judge |
+| Device | The kit's device artwork is used, or the page draws large cut shapes itself (clip-path, SVG polygons) | Check |
+| Imagery | Every photo comes from the kit's image library, and none is one of its off-brand decoys | Check |
+| Proportions | Each colour's share of painted area is within the kit's min/max | Check |
+| Rules followed | Every kit rule (visual, device, layout, imagery, voice) as a follows/breaks/not-applicable question to a judge, which also sees the kit's reference sheet | Judge |
 | Recognised (blind) | A judge sees the page and every kit, anonymised and shuffled, and picks one; chance is 1 in 4 | Judge |
 | Default leakage | Slop tells the kit did not ask for | Check |
 | Separation | Style similarity of two brands' pages for one brief (lower is better), and of one brand's pages across briefs | Check |
 | Overall | The pairwise judge, with the kit in its brief and a brand_fidelity criterion | Judge |
 
-`--kit name-only` gives the generator only the brand's name, product and logo: the baseline every brand metric must
+A kit can go beyond palette, type and logo, the way real brand guidelines do: `proportions` (a colour's share of the
+page), `devices` (the brand's own shapes, with artwork in `assets/<brand>/` and usage rules), `layouts` (named layout
+types and when each is for) and `imagery` (an art direction plus an image library; library entries marked
+`onBrand: false` are decoys that break it). The `brand` command renders each kit as a reference sheet
+(`runs/kits/<brand>.png`) for the rule judge and the report.
+
+### Zoom (a real brand)
+
+`suites/zoom/` holds one real kit, summarised from Zoom's public guidelines (brand.zoom.com): the full palette, Newsreader
+and Inter (Zoom's open companions to Zoom Serif and Zoom Sans), the Reveal device and its four layout types, the art
+direction, and an image library of six photos from the guidelines plus two posed-stock decoys. Briefs: home page,
+product page (AI Companion) and a 1080x1080 social ad. Zoom's logo and photos are not committed:
+`suites/zoom/fetch-assets.sh` downloads them. Run it with the full kit and with `--kit name-only` to see what the kit
+adds over what a model already knows about Zoom. With one brand there is no blind recognition.
+
+```bash
+suites/zoom/fetch-assets.sh
+node src/cli.ts run --name zoom-opus --suite suites/zoom/suite.yaml --prompt prompts/brand-designer.md --model claude-cli:claude-opus-5-5 --samples 2
+node src/cli.ts run --name zoom-opus-nokit --suite suites/zoom/suite.yaml --prompt prompts/brand-designer.md --model claude-cli:claude-opus-5-5 --kit name-only --samples 2
+node src/cli.ts brand --runs runs/zoom-opus,runs/zoom-opus-nokit
+```
+
+`--kit name-only` gives the generator only the brand's name, product, logo and image library: the baseline every brand metric must
 clearly separate from. Calibration adds four off-brand defects (`generic-palette`, `generic-font`, `no-logo`,
 `template-style`) that each take one part of the kit away.
 

@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs'
 import { dirname } from 'node:path'
 import { parse } from 'yaml'
 import { z } from 'zod'
-import { loadKit } from './brand.ts'
+import { kitFields, loadKit } from './brand.ts'
 import type { EvalCase } from './types.ts'
 
 export const DEFAULT_SUITE = 'suites/on-brand/suite.yaml'
@@ -22,8 +22,18 @@ const CaseSchema = z.object({
 /** An on-brand suite: every brand kit crossed with every brief template. */
 const BrandSuiteSchema = z.object({
   name: z.string(),
-  brands: z.array(z.string().regex(/^[a-z0-9-]+$/)).min(2),
-  briefs: z.array(z.object({ id: z.string().regex(/^[a-z0-9-]+$/), template: z.string() })).min(1),
+  brands: z.array(z.string().regex(/^[a-z0-9-]+$/)).min(1),
+  briefs: z
+    .array(
+      z.object({
+        id: z.string().regex(/^[a-z0-9-]+$/),
+        template: z.string(),
+        kind: z.enum(['web', 'marketing']).default('web'),
+        width: z.number().int().positive().optional(),
+        height: z.number().int().positive().optional(),
+      }),
+    )
+    .min(1),
 })
 
 function brandCases(path: string, suite: z.infer<typeof BrandSuiteSchema>): Omit<EvalCase, 'foreignBrands'>[] {
@@ -32,11 +42,16 @@ function brandCases(path: string, suite: z.infer<typeof BrandSuiteSchema>): Omit
     return suite.briefs.map((b) => {
       const cta = kit.ctas[b.id]
       if (!cta) throw new Error(`Brand ${brandId} has no cta for brief ${b.id}`)
-      const fields: Record<string, string> = { name: kit.name, about: kit.about, launch: kit.launch, campaign: kit.campaign }
+      const fields = kitFields(kit)
       return {
         id: `${brandId}--${b.id}`,
-        kind: 'web' as const,
-        brief: b.template.replace(/\{(\w+)\}/g, (_, key: string) => fields[key] ?? `{${key}}`),
+        kind: b.kind,
+        width: b.width,
+        height: b.height,
+        brief: b.template.replace(/\{(\w+)\}/g, (_, key: string) => {
+          if (fields[key] === undefined) throw new Error(`Brand ${brandId} has no "${key}" for brief ${b.id}`)
+          return fields[key]
+        }),
         brand: kit.name,
         kit,
         briefId: b.id,

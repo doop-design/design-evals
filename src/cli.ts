@@ -9,6 +9,7 @@ import { parseModelSpec, specLabel } from './backends.ts'
 import { generateDesign } from './generate.ts'
 import { CRITERIA, type JudgeConfig, type Outcome, type PairVerdict, type Recognition, type RuleOutcome, judgePair, judgeRecognise, judgeRules } from './judge.ts'
 import { DEFECT_NAMES, type Defect, OFF_BRAND_DEFECTS, perturb } from './perturb.ts'
+import { renderKitSheet } from './kitsheet.ts'
 import { launchBrowser, renderDesign } from './render.ts'
 import { TELLS, type Tell, similarity, slopScore } from './slop.ts'
 import { failuresHtml, page, shotsHtml } from './report.ts'
@@ -429,12 +430,14 @@ interface BrandJudgement {
 }
 
 /** Rule checklist and blind recognition for one design, cached beside it per judge model. */
-async function brandJudgement(ref: DesignRef, c: EvalCase & { kit: BrandKit }, kits: BrandKit[], render: RenderResult): Promise<BrandJudgement> {
+async function brandJudgement(ref: DesignRef, c: EvalCase & { kit: BrandKit }, kits: BrandKit[], render: RenderResult, sheet?: string): Promise<BrandJudgement> {
   const config = judgeConfig()
   const judge = config.model.replace(/[^a-z0-9.-]/gi, '')
   const path = join(ref.dir, `brand-judge-${judge}.json`)
   const cached = existsSync(path) ? (JSON.parse(await readFile(path, 'utf8')) as BrandJudgement) : null
-  if (cached?.rules && cached.recognition) return cached
+  // Recognition needs another kit to tell this one from.
+  const recognise = kits.length > 1
+  if (cached?.rules && (cached.recognition || !recognise)) return cached
   const design = { dir: ref.dir, shots: render.shots }
   const attempt = async <T>(what: string, work: () => Promise<T>): Promise<T | null> => {
     try {
@@ -445,8 +448,8 @@ async function brandJudgement(ref: DesignRef, c: EvalCase & { kit: BrandKit }, k
     }
   }
   const [rules, recognition] = await Promise.all([
-    cached?.rules ?? attempt('rule judge', () => judgeRules(c, design, config)),
-    cached?.recognition ?? attempt('recognition judge', () => judgeRecognise(design, kits, `${ref.caseId}/${ref.sample}`, config)),
+    cached?.rules ?? attempt('rule judge', () => judgeRules(c, design, config, sheet)),
+    cached?.recognition ?? (recognise ? attempt('recognition judge', () => judgeRecognise(design, kits, `${ref.caseId}/${ref.sample}`, config)) : null),
   ])
   const result = { judge, rules, recognition }
   await writeFile(path, JSON.stringify(result, null, 2))
@@ -460,16 +463,23 @@ async function commandBrand(): Promise<void> {
   const avg = (v: number[]) => (v.length ? v.reduce((x, y) => x + y, 0) / v.length : Number.NaN)
   const summaryRows: string[] = []
   const sections: string[] = []
-  const header = ['palette', 'type', 'logo', 'rules followed', 'recognised (blind)', 'default leakage', 'same brief, other brand', 'same brand, other brief', 'required copy']
+  const header = ['palette', 'type', 'logo', 'device', 'imagery', 'proportions', 'rules followed', 'recognised (blind)', 'default leakage', 'same brief, other brand', 'same brand, other brief', 'required copy']
   log(`${'run'.padEnd(16)}${header.map((h) => h.slice(0, 14).padEnd(16)).join('')}`)
 
   for (const runDir of runDirs) {
     const cases = casesOf(runDir)
     const kits = [...new Map(cases.flatMap((c) => (c.kit ? [[c.kit.id, c.kit] as const] : []))).values()]
-    if (kits.length < 2) throw new Error(`${runDir} is not a run of a brand suite`)
+    if (kits.length < 1) throw new Error(`${runDir} is not a run of a brand suite`)
     const refs = listDesigns(runDir)
     const browser = await launchBrowser()
+    const sheets = new Map<string, string>()
     try {
+      await mkdir(join('runs', 'kits'), { recursive: true })
+      for (const kit of kits) {
+        const sheet = await renderKitSheet(browser, kit)
+        await copyFile(sheet, join('runs', 'kits', `${kit.id}.png`))
+        sheets.set(kit.id, sheet)
+      }
       const missing: DesignRef[] = []
       for (const ref of refs) if (!(await readRender(ref.dir))?.brand) missing.push(ref)
       await renderAll(browser, cases, missing, true)
@@ -483,7 +493,7 @@ async function commandBrand(): Promise<void> {
         const render = await readRender(ref.dir)
         if (!c.kit || !render?.brand || !render.slop) return null
         const kit = c.kit
-        const judged = values['no-judge'] ? null : await brandJudgement(ref, { ...c, kit }, kits, render)
+        const judged = values['no-judge'] ? null : await brandJudgement(ref, { ...c, kit }, kits, render, sheets.get(kit.id))
         return { ref, c, kit, render, brand: render.brand, slop: render.slop, judged }
       })
     ).filter((d) => d !== null)
@@ -492,7 +502,11 @@ async function commandBrand(): Promise<void> {
       new Map(
         [...Map.groupBy(designs, (d) => d.ref.caseId)].map(([id, ds]) => [id, ds.map(score).filter((v): v is number => v !== null && !Number.isNaN(v))]),
       )
-    const passed = (d: (typeof designs)[number], check: string) => (d.render.checks.find((k) => k.id === `desktop:${check}`)?.pass ? 1 : 0)
+    // A check at the first viewport (desktop, or a fixed asset); null where the kit has no such check.
+    const passed = (d: (typeof designs)[number], check: string) => {
+      const found = d.render.checks.find((k) => k.id.endsWith(`:${check}`))
+      return found ? (found.pass ? 1 : 0) : null
+    }
     const ruleShare = (d: (typeof designs)[number]) => {
       const rules = d.judged?.rules
       if (!rules) return null
@@ -523,6 +537,9 @@ async function commandBrand(): Promise<void> {
       clusteredMean(byCase((d) => passed(d, 'palette'))),
       clusteredMean(byCase((d) => passed(d, 'type'))),
       clusteredMean(byCase((d) => passed(d, 'logo'))),
+      clusteredMean(byCase((d) => passed(d, 'device'))),
+      clusteredMean(byCase((d) => passed(d, 'imagery'))),
+      clusteredMean(byCase((d) => passed(d, 'proportions'))),
       clusteredMean(byCase(ruleShare)),
       clusteredMean(byCase(recognised)),
       clusteredMean(byCase(leakage)),
@@ -540,7 +557,7 @@ async function commandBrand(): Promise<void> {
         .map((rule, i) => ({ rule, n: ds.filter((d) => d.judged?.rules?.[i] === 'breaks').length, of: ds.filter((d) => d.judged?.rules).length }))
         .filter((r) => r.n > 0)
         .sort((a, b) => b.n - a.n)
-      return `<tr><td><b>${escapeHtml(kit.name)}</b></td><td>${mean((d) => d.brand.fill)} / ${mean((d) => d.brand.ink)}</td><td>${mean((d) => d.brand.type)}</td><td>${mean((d) => passed(d, 'logo'))}</td><td>${mean(ruleShare)}</td><td>${mean(recognised)}</td><td>${mean(leakage)}</td>
+      return `<tr><td><b>${escapeHtml(kit.name)}</b><br><a href="kits/${kit.id}.png"><img src="kits/${kit.id}.png" style="width:220px;border:1px solid #ddd;margin-top:6px"></a></td><td>${mean((d) => d.brand.fill)} / ${mean((d) => d.brand.ink)}</td><td>${mean((d) => d.brand.type)}</td><td>${mean((d) => passed(d, 'logo'))}</td><td>${mean(ruleShare)}</td><td>${mean(recognised)}</td><td>${mean(leakage)}</td>
         <td>${broken.map((r) => `${escapeHtml(r.rule)} <span class="fail">(${r.n}/${r.of})</span>`).join('<br>') || 'none'}</td></tr>`
     })
     const cards = designs
@@ -550,16 +567,16 @@ async function commandBrand(): Promise<void> {
         const rules = kitRules(d.kit)
         return `<div class="row"><h3>${escapeHtml(d.ref.caseId)}/${d.ref.sample}</h3>
           <div>${shotsHtml('runs', d.ref.dir, d.render.shots)}</div>
-          <div><p>Palette ${pct(d.brand.fill)} of area, ${pct(d.brand.ink)} of text · type ${pct(d.brand.type)} · logo ${passed(d, 'logo') ? 'ok' : 'missing'} · leakage: ${escapeHtml(d.slop.tells.filter((t) => !(d.kit.allowTells as string[]).includes(t)).join(', ') || 'none')}</p>
+          <div><p>Palette ${pct(d.brand.fill)} of area, ${pct(d.brand.ink)} of text · type ${pct(d.brand.type)} · logo ${passed(d, 'logo') ? 'ok' : 'missing'}${d.brand.imagery ? ` · ${d.brand.imagery.onBrand.length} library photos, ${d.brand.imagery.decoys.length} decoys, ${d.brand.imagery.offLibrary.length} from elsewhere` : ''} · leakage: ${escapeHtml(d.slop.tells.filter((t) => !(d.kit.allowTells as string[]).includes(t)).join(', ') || 'none')}</p>
           ${failuresHtml(d.render.checks)}
           ${rec ? `<p>Blind judge picked <b class="${picked?.id === d.kit.id ? 'win' : 'loss'}">${escapeHtml(picked?.name ?? '?')}</b></p><details><summary>Why</summary><pre>${escapeHtml(rec.reasoning)}</pre></details>` : ''}
-          ${d.judged?.rules ? `<ul>${rules.map((r, i) => `<li class="${d.judged?.rules?.[i] === 'breaks' ? 'fail' : d.judged?.rules?.[i] === 'unclear' ? 'tie' : ''}">${escapeHtml(d.judged?.rules?.[i] ?? '')}: ${escapeHtml(r)}</li>`).join('')}</ul>` : ''}</div></div>`
+          ${d.judged?.rules ? `<ul>${rules.map((r, i) => `<li class="${d.judged?.rules?.[i] === 'breaks' ? 'fail' : d.judged?.rules?.[i] === 'follows' ? '' : 'tie'}">${escapeHtml(d.judged?.rules?.[i] ?? '')}: ${escapeHtml(r)}</li>`).join('')}</ul>` : ''}</div></div>`
       })
       .join('')
     sections.push(`<h2>${escapeHtml(name)}</h2>
       <table><tr><th>Brand</th><th>Palette (area / text)</th><th>Type</th><th>Logo</th><th>Rules followed</th><th>Recognised</th><th>Leakage</th><th>Rules broken most</th></tr>${brandRows.join('')}</table>
       ${cards}`)
-    log(`  chance for blind recognition: ${pct(1 / kits.length)}`)
+    if (kits.length > 1) log(`  chance for blind recognition: ${pct(1 / kits.length)}`)
   }
 
   const body = `<h1>On-brand</h1>

@@ -30,9 +30,9 @@ Format: ${formatLine(c)}${copy}
 
 Output contract:
 - Reply with one complete HTML document in a single \`\`\`html fenced block. CSS in the document; no frameworks, no build step, no JavaScript unless the design needs it.
-- Photos: https://picsum.photos/seed/<any-word>/<width>/<height> (random stock photos; pick the size you display).
+- Photos: ${c.kit?.imagery?.library.length ? 'only from the brand image library above. No other photo sources.' : 'https://picsum.photos/seed/<any-word>/<width>/<height> (random stock photos; pick the size you display).'}
 - Icons: https://api.iconify.design/<set>/<name>.svg, for example https://api.iconify.design/lucide/arrow-right.svg.
-- Fonts: Google Fonts <link> tags are allowed.${c.kit ? `\n- The brand logo: ${c.kit.logoUrl}` : ''}
+- Fonts: Google Fonts <link> tags are allowed.${c.kit ? `\n- Brand assets: the ${c.kit.id} URLs given above, exactly as written.` : ''}
 - No other external URLs, no invented image URLs, no base64 data URIs.`
 }
 

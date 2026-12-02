@@ -28,7 +28,7 @@ Criteria:
 - polish: no broken, clipped, overlapping or unfinished parts; looks shippable.
 
 Rules:
-- Photos are random placeholder stock images. Judge how images are used (cropping, placement, treatment), never their subject.
+- Photos: when the brand kit has an image library, choosing photos that fit its art direction is part of the design. Otherwise photos are random placeholder stock images: judge how they are used (cropping, placement, treatment), never their subject.
 - Do not reward more elements, more decoration or more length. A simpler design that is executed well beats a busier one.
 - Order is arbitrary: the label A or B says nothing about quality.
 - Use "tie" only when you genuinely cannot separate them.`
@@ -92,20 +92,20 @@ export async function judgePair(c: EvalCase, x: DesignShots, y: DesignShots, con
 
 const RuleVerdict = z.object({
   evidence: z.string().describe('What in the screenshots shows it, in one or two sentences.'),
-  verdict: z.enum(['follows', 'breaks', 'unclear']),
+  verdict: z.enum(['follows', 'breaks', 'not-applicable', 'unclear']),
 })
 export type RuleOutcome = z.infer<typeof RuleVerdict>['verdict']
 
-const RULES_SYSTEM = `You audit designs against a brand kit. For each numbered rule, look at the screenshots and decide whether the design follows it or breaks it, citing what you see. A rule broken anywhere on the page is broken. Use "unclear" only when the screenshots cannot show it. Photos are random placeholder stock images; their subject is not the designer's choice.`
+const RULES_SYSTEM = `You audit designs against a brand kit. For each numbered rule, look at the screenshots and decide whether the design follows it or breaks it, citing what you see. A rule broken anywhere on the page is broken. A rule about a device or layout type applies only where the design uses that device or layout: if it does not, the rule is "not-applicable". Use "unclear" only when the screenshots cannot show it. When the kit has an image library, the designer chose the photos from it, so their subject counts; otherwise photos are random placeholders and their subject is not the designer's choice. A reference sheet of the kit may come first: it shows the kit, not the design.`
 
 /** Each rule of the kit as a yes/no question about one design. */
-export async function judgeRules(c: EvalCase & { kit: BrandKit }, design: DesignShots, config: JudgeConfig): Promise<RuleOutcome[]> {
+export async function judgeRules(c: EvalCase & { kit: BrandKit }, design: DesignShots, config: JudgeConfig, sheet?: string): Promise<RuleOutcome[]> {
   const rules = kitRules(c.kit)
   const schema = z.object(Object.fromEntries(rules.map((_, i) => [`rule_${i + 1}`, RuleVerdict])) as Record<string, typeof RuleVerdict>)
   const completion = await complete(config, {
     system: RULES_SYSTEM,
     prompt: `Brand kit:\n${kitText(c.kit, 'full')}\n\nRules to check:\n${rules.map((r, i) => `rule_${i + 1}: ${r}`).join('\n')}\n\nCheck the design against every rule.`,
-    images: images('under review', design),
+    images: [...(sheet ? [{ label: 'Brand kit reference sheet (the kit, not the design)', path: sheet }] : []), ...images('under review', design)],
     schema,
   })
   if (!completion.parsed) throw new Error(`Rule judge gave no verdict (stop_reason ${completion.stopReason})`)

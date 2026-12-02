@@ -1,0 +1,20 @@
+# A real brand: Zoom, from its public brand guidelines (brand.zoom.com, read December 2026). Where the invented brands
+# keep memory out, this one measures what the kit adds over what a model already knows: run it with --kit full and
+# --kit name-only. Fetch the assets first: suites/zoom/fetch-assets.sh.
+name: zoom
+brands: [zoom]
+briefs:
+  - id: home
+    template: >-
+      Homepage for {name}. {about} Sections: a hero with the main call to action, what it does, three reasons to
+      choose it, social proof, a closing call to action and a footer.
+  - id: product
+    template: >-
+      Product page for {product}. Sections: a hero, what it does in three capabilities, how it works, a customer
+      quote, a call to action and a footer.
+  - id: social
+    kind: marketing
+    width: 1080
+    height: 1080
+    template: >-
+      A square social ad for {ad}. One message, the logo, and the call to action.

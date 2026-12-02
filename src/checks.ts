@@ -176,5 +176,37 @@ export function brandChecks(viewport: Viewport, m: BrandMetrics): CheckResult[] 
       pass: m.logo.present && m.logo.loaded && m.logo.aboveFold,
       detail: !m.logo.present ? 'brand logo not used' : !m.logo.loaded ? 'logo did not load' : !m.logo.aboveFold ? 'logo not visible in the first screen' : 'ok',
     },
+    ...(m.devices?.length
+      ? [
+          {
+            id: at('device'),
+            // The kit's artwork, or the same geometry drawn by hand: either way the device is there.
+            pass: m.devices.some((d) => d.used) || m.drawnShapes > 0,
+            detail: `${m.devices.map((d) => `${d.name} artwork ${d.used ? 'used' : 'not used'}`).join(', ')}; ${m.drawnShapes} large drawn shapes`,
+          },
+        ]
+      : []),
+    ...(m.imagery
+      ? [
+          {
+            id: at('imagery'),
+            pass: m.imagery.decoys.length === 0 && m.imagery.offLibrary.length === 0,
+            detail: `${m.imagery.onBrand.length} library photos${m.imagery.decoys.length ? `; off-brand library photos: ${m.imagery.decoys.map(file).join(', ')}` : ''}${m.imagery.offLibrary.length ? `; photos from outside the library: ${m.imagery.offLibrary.slice(0, 3).join(', ')}` : ''}`,
+          },
+        ]
+      : []),
+    ...(m.proportions?.length
+      ? [
+          {
+            id: at('proportions'),
+            pass: m.proportions.every((p) => p.ok),
+            detail: m.proportions
+              .map((p) => `${p.color} ${pct(p.share)}${p.min !== undefined ? ` (min ${pct(p.min)})` : ''}${p.max !== undefined ? ` (max ${pct(p.max)})` : ''}${p.ok ? '' : ' ✗'}`)
+              .join(', '),
+          },
+        ]
+      : []),
   ]
 }
+
+const file = (url: string) => url.split('/').pop() ?? url
