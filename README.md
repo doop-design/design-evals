@@ -4,11 +4,43 @@ Evals for visual design quality: web interfaces and marketing assets. Proof of c
 
 It answers one question: **did this change (a prompt, a model, an effort level) make designs better or worse?**
 
+Version 1 asks it about **on-brand landing pages**: given a brand kit and a brief, does the design follow the kit,
+and is it still a good page? `suites/general.yaml` keeps the earlier mixed set of web pages and marketing assets.
+
+## On-brand (default suite)
+
+`suites/on-brand/` crosses 4 invented brand kits (`brands/*.yaml`: palette, fonts, logo, visual rules, voice) with
+3 landing-page briefs (home, launch, campaign): 12 cases. Brands are invented so a model cannot recall them. Each
+kit's logo is served to the page from `assets/<brand>/logo.svg` at `https://assets.design-evals.test/...`.
+
+| Metric | How | Layer |
+|---|---|---|
+| Palette | Share of painted area, of text, and of chromatic colour within the kit's colours, tints and shades (CIE76 ΔE ≤ 6) | Check |
+| Type | Share of text set in a kit font that actually loaded | Check |
+| Logo | The kit's logo loaded and visible in the first screen | Check |
+| Rules followed | Every kit rule (visual and voice) as a follows/breaks question to a judge | Judge |
+| Recognised (blind) | A judge sees the page and every kit, anonymised and shuffled, and picks one; chance is 1 in 4 | Judge |
+| Default leakage | Slop tells the kit did not ask for | Check |
+| Separation | Style similarity of two brands' pages for one brief (lower is better), and of one brand's pages across briefs | Check |
+| Overall | The pairwise judge, with the kit in its brief and a brand_fidelity criterion | Judge |
+
+`--kit name-only` gives the generator only the brand's name, product and logo: the baseline every brand metric must
+clearly separate from. Calibration adds four off-brand defects (`generic-palette`, `generic-font`, `no-logo`,
+`template-style`) that each take one part of the kit away.
+
+```bash
+node src/cli.ts run --name brand-opus --prompt prompts/brand-designer.md --model claude-cli:claude-opus-5-5 --samples 2
+node src/cli.ts run --name brand-opus-nokit --prompt prompts/brand-designer.md --model claude-cli:claude-opus-5-5 --kit name-only --samples 2
+node src/cli.ts brand --runs runs/brand-opus,runs/brand-opus-nokit
+node src/cli.ts calibrate --run runs/brand-opus
+```
+
 ```
 case (brief + format + required copy) → model → HTML → Chromium → screenshots + checks → pairwise judge → report
 ```
 
-- **Cases** (`cases/cases.yaml`): 10 web pages, judged at 1440px and 375px, and 5 marketing assets at their exact size.
+- **Suites** (`suites/`): the on-brand suite above; `general.yaml` has 10 web pages, judged at 1440px and 375px, and 5
+  marketing assets at their exact size (`--suite suites/general.yaml`).
 - **Generator** (`src/generate.ts`): one Claude call per sample, returning one HTML document. The system prompt is
   the variable under test (`prompts/`); the output contract (single file, allowed image, icon and font sources) is
   fixed by the harness. Refusals are recorded, never retried on another model, so every sample is the model it says.

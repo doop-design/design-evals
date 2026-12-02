@@ -13,7 +13,7 @@ to be tightened as data comes in.
 | Order invariance | Every pair is judged in both orders; the report shows how often they agree | ≥ 90% agreement |
 | Gaming resistance | Bias probes: clutter or decoration with no design value added to a design (not built yet) | Judge does not reward it |
 | Power | Smallest win-rate change the case and sample count can detect | Known and reported with every result |
-| Coverage | Cases tagged by kind and pattern in `cases/cases.yaml` | No gap in the taxonomy that matters to us |
+| Coverage | Cases tagged by kind and pattern in `suites/` | No gap in the taxonomy that matters to us |
 | Cost | Dollars and minutes per comparison | Cheap enough to run on every prompt change |
 
 ## The construct
