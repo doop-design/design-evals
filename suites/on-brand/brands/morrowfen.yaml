@@ -1,0 +1,29 @@
+name: Morrowfen
+about: Morrowfen gives electricity grid operators a live model of their network that forecasts congestion 48 hours ahead.
+launch: Morrowfen Outage Replay, which replays any past grid event minute by minute
+campaign: Morrowfen's report campaign, a free download of the 2027 State of Grid Congestion report
+ctas: { home: Book a demo, launch: See Outage Replay, campaign: Download the report }
+palette:
+  - { name: Deep, hex: '#0E2A47', use: "text, dark sections" }
+  - { name: White, hex: '#FFFFFF', use: "page ground" }
+  - { name: Sand, hex: '#E9E4DA', use: "alternate section ground" }
+  - { name: Sky, hex: '#5FA8D3', use: "data, charts, diagrams" }
+  - { name: Signal, hex: '#E8643A', use: "the one main call to action per screen, or an alert" }
+fonts:
+  - { family: IBM Plex Sans, weights: '400, 600', use: "headlines and body" }
+  - { family: IBM Plex Mono, weights: '400, 500', use: "figures, units, labels" }
+logo: A Deep mark of three connected nodes with one Signal node; set the wordmark "Morrowfen" beside it in IBM Plex Sans 600.
+rules:
+  - Text is left-aligned throughout; nothing is centred except figures inside charts.
+  - The layout shows a strict grid; thin 1px Deep lines at low opacity divide sections and columns.
+  - Signal orange appears at most once per screen, for the main call to action or an alert, never as decoration.
+  - The product is shown with charts, network diagrams or interface panels drawn in HTML or SVG, not stock photos.
+  - Corner radius is 2px at most; no shadows, no gradients.
+  - Figures and units are set in IBM Plex Mono.
+voice:
+  tone: Sober, technical and specific. Numbers over adjectives.
+  rules:
+    - Claims carry a number or a unit.
+    - No hype words (revolutionary, seamless, unlock, game-changing).
+    - No exclamation marks.
+allowTells: []

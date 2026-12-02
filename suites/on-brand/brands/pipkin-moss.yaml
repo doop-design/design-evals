@@ -1,0 +1,29 @@
+name: Pipkin & Moss
+about: Pipkin & Moss makes vegetable-first snacks for children aged 3 to 8, sold in supermarkets and by subscription.
+launch: Pipkin & Moss Beet Bites, crunchy beetroot and apple puffs
+campaign: Pipkin & Moss's lunchbox campaign, a free tasting box for new families
+ctas: { home: Find us in store, launch: Try Beet Bites, campaign: Get a free tasting box }
+palette:
+  - { name: Cream, hex: '#FFF8EC', use: "page ground" }
+  - { name: Cocoa, hex: '#3B2A20', use: "all text, outlines, offset shadows" }
+  - { name: Tomato, hex: '#F2543D', use: "primary buttons, big colour blocks" }
+  - { name: Butter, hex: '#FFD45C', use: "colour blocks, stickers" }
+  - { name: Leaf, hex: '#2E9E5B', use: "colour blocks, secondary buttons" }
+fonts:
+  - { family: Baloo 2, weights: '700, 800', use: "headlines" }
+  - { family: Nunito, weights: '400, 700', use: "body, buttons, labels" }
+logo: A Tomato circle with a Leaf leaf on top; set the wordmark "Pipkin & Moss" beside it in Baloo 2 800.
+rules:
+  - The page ground is Cream; text is Cocoa, never black or grey.
+  - Shapes are big and rounded (24px radius or more on cards; buttons are full pills).
+  - Colour comes in flat blocks of Tomato, Butter and Leaf; no gradients and no transparency effects.
+  - The only shadow is a flat Cocoa offset shadow (such as 4px 4px 0), never a blurred one.
+  - Headlines are Baloo 2, large and chunky; body copy is at least 18px.
+  - At least one playful, slightly tilted element (a sticker or badge) per page.
+  - Text never sits on a photo without a solid colour panel behind it.
+voice:
+  tone: Cheerful and plain. Speaks to parents about their children; honest about ingredients.
+  rules:
+    - Names actual ingredients.
+    - No health claims beyond facts (no "superfood", "guilt-free").
+allowTells: [softEverything, pillBadge]

@@ -4,7 +4,8 @@ import { homedir } from 'node:os'
 import { join } from 'node:path'
 import puppeteer, { type Browser, type Page } from 'puppeteer-core'
 import { routeAssets } from './assets.ts'
-import { runChecks } from './checks.ts'
+import { sampleBrand, scoreBrand } from './brand.ts'
+import { brandChecks, runChecks } from './checks.ts'
 import { slopFeatures } from './slop.ts'
 import type { EvalCase, RenderResult, Viewport } from './types.ts'
 import { viewportsFor } from './types.ts'
@@ -40,7 +41,7 @@ export interface OpenedDesign {
 }
 
 /** Loads the HTML at one viewport and waits for network, fonts and two frames. */
-export async function openDesign(browser: Browser, html: string, viewport: Viewport): Promise<OpenedDesign> {
+export async function openDesign(browser: Browser, html: string, viewport: Viewport, assetDir?: string): Promise<OpenedDesign> {
   const page = await browser.newPage()
   const pageErrors: string[] = []
   const failedRequests: string[] = []
@@ -49,7 +50,7 @@ export async function openDesign(browser: Browser, html: string, viewport: Viewp
   page.on('response', (response) => {
     if (response.status() >= 400) failedRequests.push(`${response.status()} ${response.url()}`)
   })
-  await routeAssets(page)
+  await routeAssets(page, assetDir)
   await page.setViewport({ width: viewport.width, height: viewport.height, deviceScaleFactor: 1 })
   try {
     await page.setContent(html, { waitUntil: 'load', timeout: LOAD_TIMEOUT_MS })
@@ -113,13 +114,18 @@ export async function renderDesign(
   const prefix = options.prefix ?? ''
   const result: RenderResult = { shots: [], checks: [] }
   for (const viewport of viewportsFor(evalCase)) {
-    const opened = await openDesign(browser, html, viewport)
+    const opened = await openDesign(browser, html, viewport, evalCase.kit?.assetDir)
     try {
       const shot = `${prefix}${viewport.name}.png`
       await screenshot(opened.page, viewport, join(dir, shot))
       result.shots.push(shot)
       result.checks.push(...(await runChecks(opened, viewport, evalCase)))
       result.slop ??= await slopFeatures(opened.page)
+      if (evalCase.kit) {
+        const metrics = scoreBrand(await sampleBrand(opened.page, evalCase.kit.logoUrl), evalCase.kit)
+        result.checks.push(...brandChecks(viewport, metrics))
+        result.brand ??= metrics
+      }
       result.perturbed ??= await opened.page.evaluate(() => document.documentElement.getAttribute('data-eval-perturbed'))
     } finally {
       await opened.page.close()

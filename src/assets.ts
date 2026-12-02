@@ -5,6 +5,7 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { createRequire } from 'node:module'
 import { join } from 'node:path'
 import type { HTTPRequest, Page } from 'puppeteer-core'
+import { BRAND_ASSET_HOST } from './brand.ts'
 
 /**
  * Every render's outside requests go through here, for two reasons. Iconify rate-limits a machine that loads
@@ -109,10 +110,19 @@ function cachedFetch(url: string, headers: Record<string, string>): Promise<Cach
   return work
 }
 
-async function answer(request: HTTPRequest): Promise<void> {
+const TYPES: Record<string, string> = { svg: 'image/svg+xml', png: 'image/png', jpg: 'image/jpeg', webp: 'image/webp' }
+
+async function answer(request: HTTPRequest, assetDir?: string): Promise<void> {
   const url = request.url()
   if (!/^https?:/.test(url) || request.method() !== 'GET') return request.continue()
   const parsed = new URL(url)
+  if (parsed.hostname === BRAND_ASSET_HOST) {
+    // The suite's brand assets. A path that is not a plain <brand>/<file> is a 404, as is a missing file.
+    const path = /^\/([a-z0-9-]+\/[a-z0-9-]+\.(svg|png|jpg|webp))$/.exec(parsed.pathname)
+    const file = path?.[1] && assetDir ? join(assetDir, path[1]) : null
+    if (!file || !existsSync(file)) return request.respond({ status: 404, body: 'not found' })
+    return request.respond({ status: 200, contentType: TYPES[path?.[2] ?? ''] ?? 'application/octet-stream', body: await readFile(file), headers: { 'access-control-allow-origin': '*' } })
+  }
   if (parsed.hostname === 'api.iconify.design') {
     const svg = localIcon(parsed)
     if (svg) {
@@ -132,9 +142,9 @@ async function answer(request: HTTPRequest): Promise<void> {
   }
 }
 
-export async function routeAssets(page: Page): Promise<void> {
+export async function routeAssets(page: Page, assetDir?: string): Promise<void> {
   await page.setRequestInterception(true)
   page.on('request', (request) => {
-    answer(request).catch(() => {})
+    answer(request, assetDir).catch(() => {})
   })
 }

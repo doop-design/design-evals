@@ -1,7 +1,11 @@
 import { readFileSync } from 'node:fs'
+import { dirname } from 'node:path'
 import { parse } from 'yaml'
 import { z } from 'zod'
+import { loadKit } from './brand.ts'
 import type { EvalCase } from './types.ts'
+
+export const DEFAULT_SUITE = 'suites/on-brand/suite.yaml'
 
 const CaseSchema = z.object({
   id: z.string().regex(/^[a-z0-9-]+$/),
@@ -15,8 +19,38 @@ const CaseSchema = z.object({
   tags: z.array(z.string()).default([]),
 })
 
-export function loadCases(path = 'cases/cases.yaml'): EvalCase[] {
-  const cases = z.array(CaseSchema).parse(parse(readFileSync(path, 'utf8')))
+/** An on-brand suite: every brand kit crossed with every brief template. */
+const BrandSuiteSchema = z.object({
+  name: z.string(),
+  brands: z.array(z.string().regex(/^[a-z0-9-]+$/)).min(2),
+  briefs: z.array(z.object({ id: z.string().regex(/^[a-z0-9-]+$/), template: z.string() })).min(1),
+})
+
+function brandCases(path: string, suite: z.infer<typeof BrandSuiteSchema>): Omit<EvalCase, 'foreignBrands'>[] {
+  return suite.brands.flatMap((brandId) => {
+    const kit = loadKit(dirname(path), brandId)
+    return suite.briefs.map((b) => {
+      const cta = kit.ctas[b.id]
+      if (!cta) throw new Error(`Brand ${brandId} has no cta for brief ${b.id}`)
+      const fields: Record<string, string> = { name: kit.name, about: kit.about, launch: kit.launch, campaign: kit.campaign }
+      return {
+        id: `${brandId}--${b.id}`,
+        kind: 'web' as const,
+        brief: b.template.replace(/\{(\w+)\}/g, (_, key: string) => fields[key] ?? `{${key}}`),
+        brand: kit.name,
+        kit,
+        briefId: b.id,
+        requiredText: [kit.name, cta],
+        tags: [brandId, b.id],
+      }
+    })
+  })
+}
+
+/** Loads a suite file: a plain list of cases, or an on-brand suite of brands x briefs. */
+export function loadCases(path = DEFAULT_SUITE): EvalCase[] {
+  const raw: unknown = parse(readFileSync(path, 'utf8'))
+  const cases = Array.isArray(raw) ? z.array(CaseSchema).parse(raw) : brandCases(path, BrandSuiteSchema.parse(raw))
   const ids = new Set<string>()
   for (const c of cases) {
     if (ids.has(c.id)) throw new Error(`Duplicate case id ${c.id}`)

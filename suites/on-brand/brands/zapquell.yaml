@@ -1,0 +1,30 @@
+name: Zapquell
+about: Zapquell is a prepaid card and money app for 16 to 19 year olds, with spending goals and instant splits with friends.
+launch: Zapquell Split, which splits a bill between friends by tapping phones together
+campaign: Zapquell's back-to-school campaign, no fees for the first three months
+ctas: { home: Get the card, launch: Try Split, campaign: Claim 3 months free }
+palette:
+  - { name: Void, hex: '#0B0B0F', use: "main background" }
+  - { name: Acid, hex: '#C6F432', use: "primary actions, borders on Void, key highlights" }
+  - { name: Shock, hex: '#FF3D8B', use: "numbers and small highlights only" }
+  - { name: Paper, hex: '#FFFFFF', use: "text on Void; at most one light section" }
+  - { name: Smoke, hex: '#2A2A33', use: "panels on Void" }
+fonts:
+  - { family: Space Grotesk, weights: '400, 700', use: "headlines (700) and body (400)" }
+  - { family: JetBrains Mono, weights: '500', use: "numbers, amounts, small labels" }
+logo: An Acid lightning bolt on a Void square; set the wordmark "ZAPQUELL" beside it in Space Grotesk 700, uppercase.
+rules:
+  - Void is the main background; at most one section has a Paper background.
+  - Hard edges, with 0 border radius everywhere, including buttons, cards and images.
+  - Shapes are outlined with 2px solid borders (Acid on Void, Void on Paper); no shadows, no blur.
+  - Display headlines are Space Grotesk 700, uppercase, tightly tracked and very large (64px or more on desktop).
+  - Acid marks the primary action; Shock is only for numbers and small highlights.
+  - Numbers, amounts and small labels are set in JetBrains Mono.
+  - No gradients.
+voice:
+  tone: Direct, quick and a little cheeky. Talks to the teenager, not the parent.
+  rules:
+    - Short sentences, mostly under 12 words.
+    - Second person ("you").
+    - No emoji.
+allowTells: []

@@ -1,3 +1,4 @@
+import type { BrandKit, BrandMetrics } from './brand.ts'
 import type { SlopFeatures } from './slop.ts'
 
 /** A web page is judged at two widths and scrolls; a marketing asset is one fixed canvas. */
@@ -10,10 +11,14 @@ export interface EvalCase {
   /** Marketing assets: the exact canvas. Web pages ignore these and use WEB_VIEWPORTS. */
   width?: number
   height?: number
-  /** Copy that must appear verbatim (case and whitespace insensitive). */
+  /** The product or brand the brief names. */
   brand?: string
+  /** On-brand suites: the kit the design must follow, and which of the suite's briefs this is. */
+  kit?: BrandKit
+  briefId?: string
   /** Brands of the other cases: a design naming one has picked it up from somewhere it should not have. */
   foreignBrands: string[]
+  /** Copy that must appear verbatim (case and whitespace insensitive). */
   requiredText: string[]
   tags: string[]
 }
@@ -52,6 +57,8 @@ export interface RenderResult {
   perturbed?: string | null
   /** Slop tells and style fingerprint, read at the first viewport (desktop, or the asset). */
   slop?: SlopFeatures
+  /** On-brand cases: palette, type and logo adherence, read at the first viewport. */
+  brand?: BrandMetrics
 }
 
 export interface GenerationMeta {

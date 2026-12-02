@@ -1,4 +1,5 @@
 import { createRequire } from 'node:module'
+import { BRAND_THRESHOLDS, type BrandMetrics } from './brand.ts'
 import type { OpenedDesign } from './render.ts'
 import type { CheckResult, EvalCase, Viewport } from './types.ts'
 
@@ -151,6 +152,29 @@ export async function runChecks(opened: OpenedDesign, viewport: Viewport, evalCa
       id: at('consistency'),
       pass: metrics.fontSizes.length <= MAX_FONT_SIZES && metrics.colors.length <= MAX_COLORS,
       detail: `${metrics.fontSizes.length} font sizes, ${metrics.fontFamilies.length} families (${metrics.fontFamilies.join(', ')}), ${metrics.colors.length} colours`,
+    },
+  ]
+}
+
+/** The on-brand checks, from a design's brand metrics at one viewport. */
+export function brandChecks(viewport: Viewport, m: BrandMetrics): CheckResult[] {
+  const at = (check: string) => `${viewport.name}:${check}`
+  const pct = (v: number) => `${Math.round(v * 100)}%`
+  return [
+    {
+      id: at('palette'),
+      pass: m.fill >= BRAND_THRESHOLDS.palette && m.ink >= BRAND_THRESHOLDS.palette && m.colour >= BRAND_THRESHOLDS.colour,
+      detail: `${pct(m.fill)} of painted area, ${pct(m.ink)} of text and ${pct(m.colour)} of colour in the palette${m.offPalette.length ? `; off-palette: ${m.offPalette.join(', ')}` : ''}`,
+    },
+    {
+      id: at('type'),
+      pass: m.type >= BRAND_THRESHOLDS.type,
+      detail: `${pct(m.type)} of text in a loaded brand font${m.offFonts.length ? `; also ${m.offFonts.slice(0, 4).join(', ')}` : ''}`,
+    },
+    {
+      id: at('logo'),
+      pass: m.logo.present && m.logo.loaded && m.logo.aboveFold,
+      detail: !m.logo.present ? 'brand logo not used' : !m.logo.loaded ? 'logo did not load' : !m.logo.aboveFold ? 'logo not visible in the first screen' : 'ok',
     },
   ]
 }

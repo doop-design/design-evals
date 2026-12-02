@@ -1,4 +1,5 @@
 import { type ModelSpec, complete, specLabel } from './backends.ts'
+import { type KitMode, kitText } from './brand.ts'
 import type { EvalCase, GenerationMeta } from './types.ts'
 
 export interface GeneratorConfig {
@@ -6,6 +7,8 @@ export interface GeneratorConfig {
   /** The system prompt under test; the output contract below is the harness's and stays fixed. */
   systemPrompt: string
   promptName: string
+  /** On-brand cases: how much of the brand kit goes with the brief. */
+  kitMode: KitMode
 }
 
 function formatLine(c: EvalCase): string {
@@ -16,11 +19,12 @@ function formatLine(c: EvalCase): string {
 }
 
 /** The brief as the generator sees it. Asset rules keep every model on the same, loadable sources. */
-export function briefFor(c: EvalCase): string {
+export function briefFor(c: EvalCase, kitMode: KitMode = 'full'): string {
+  const kit = c.kit ? `\n\n${kitText(c.kit, kitMode)}` : ''
   const copy = c.requiredText.length
     ? `\n\nInclude this copy verbatim:\n${c.requiredText.map((t) => `- "${t}"`).join('\n')}`
     : ''
-  return `Brief: ${c.brief}
+  return `Brief: ${c.brief}${kit}
 
 Format: ${formatLine(c)}${copy}
 
@@ -28,7 +32,7 @@ Output contract:
 - Reply with one complete HTML document in a single \`\`\`html fenced block. CSS in the document; no frameworks, no build step, no JavaScript unless the design needs it.
 - Photos: https://picsum.photos/seed/<any-word>/<width>/<height> (random stock photos; pick the size you display).
 - Icons: https://api.iconify.design/<set>/<name>.svg, for example https://api.iconify.design/lucide/arrow-right.svg.
-- Fonts: Google Fonts <link> tags are allowed.
+- Fonts: Google Fonts <link> tags are allowed.${c.kit ? `\n- The brand logo: ${c.kit.logoUrl}` : ''}
 - No other external URLs, no invented image URLs, no base64 data URIs.`
 }
 
@@ -50,7 +54,7 @@ export async function generateDesign(
   config: GeneratorConfig,
 ): Promise<{ html: string | null; meta: GenerationMeta; raw: string }> {
   const started = Date.now()
-  const completion = await complete(config.spec, { system: config.systemPrompt, prompt: briefFor(c) })
+  const completion = await complete(config.spec, { system: config.systemPrompt, prompt: briefFor(c, config.kitMode) })
   return {
     html: completion.stopReason === 'refusal' ? null : extractHtml(completion.text),
     raw: completion.text,
