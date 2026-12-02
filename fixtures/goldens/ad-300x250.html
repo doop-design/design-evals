@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@500;700&display=swap" rel="stylesheet">
+<style>
+  :root { --ink: #0f1b2d; --paper: #f4f7fb; --accent: #2457d6; }
+  * { box-sizing: border-box; margin: 0; }
+  html, body { width: 300px; height: 250px; overflow: hidden; }
+  body { font-family: Inter, system-ui, sans-serif; background: var(--paper); color: var(--ink); padding: 20px; display: flex; flex-direction: column; justify-content: space-between; }
+  .brand { display: flex; align-items: center; gap: 8px; font-weight: 700; font-size: 15px; }
+  .brand img { width: 20px; height: 20px; }
+  h1 { font-size: 26px; line-height: 1.12; font-weight: 700; letter-spacing: -0.01em; }
+  .cta { display: inline-flex; align-self: flex-start; background: var(--accent); color: #fff; font-weight: 500; font-size: 14px; padding: 10px 16px; border-radius: 8px; }
+</style>
+</head>
+<body>
+  <div class="brand"><img src="https://api.iconify.design/lucide/bar-chart-3.svg?color=%232457d6" alt="">Northwind</div>
+  <h1>See which products actually make you money.</h1>
+  <span class="cta">Start free trial</span>
+</body>
+</html>
