@@ -1,3 +1,5 @@
+import type { SlopFeatures } from './slop.ts'
+
 /** A web page is judged at two widths and scrolls; a marketing asset is one fixed canvas. */
 export type CaseKind = 'web' | 'marketing'
 
@@ -9,6 +11,9 @@ export interface EvalCase {
   width?: number
   height?: number
   /** Copy that must appear verbatim (case and whitespace insensitive). */
+  brand?: string
+  /** Brands of the other cases: a design naming one has picked it up from somewhere it should not have. */
+  foreignBrands: string[]
   requiredText: string[]
   tags: string[]
 }
@@ -45,6 +50,8 @@ export interface RenderResult {
   checks: CheckResult[]
   /** For a defect-injected copy: `applied`, `skipped`, or null for an untouched design. */
   perturbed?: string | null
+  /** Slop tells and style fingerprint, read at the first viewport (desktop, or the asset). */
+  slop?: SlopFeatures
 }
 
 export interface GenerationMeta {

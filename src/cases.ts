@@ -9,6 +9,8 @@ const CaseSchema = z.object({
   brief: z.string().min(1),
   width: z.number().int().positive().optional(),
   height: z.number().int().positive().optional(),
+  /** The product or brand the brief names; another case's design that names it has leaked between runs. */
+  brand: z.string().optional(),
   requiredText: z.array(z.string()).default([]),
   tags: z.array(z.string()).default([]),
 })
@@ -21,7 +23,10 @@ export function loadCases(path = 'cases/cases.yaml'): EvalCase[] {
     ids.add(c.id)
     if (c.kind === 'marketing' && (!c.width || !c.height)) throw new Error(`Marketing case ${c.id} needs width and height`)
   }
-  return cases
+  return cases.map((c) => ({
+    ...c,
+    foreignBrands: [...new Set(cases.filter((o) => o.brand && o.brand !== c.brand).map((o) => o.brand as string))],
+  }))
 }
 
 export function caseById(cases: EvalCase[], id: string): EvalCase {

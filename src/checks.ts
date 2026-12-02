@@ -13,6 +13,7 @@ interface PageMetrics {
   scrollWidth: number
   scrollHeight: number
   missingText: string[]
+  leakedBrands: string[]
   brokenImages: string[]
   clipped: string[]
   offCanvas: string[]
@@ -25,7 +26,7 @@ interface PageMetrics {
 export async function runChecks(opened: OpenedDesign, viewport: Viewport, evalCase: EvalCase): Promise<CheckResult[]> {
   const { page } = opened
   const metrics: PageMetrics = await page.evaluate(
-    (required: string[], fixed: boolean) => {
+    (required: string[], foreign: string[], fixed: boolean) => {
       const norm = (s: string) => s.replace(/\s+/g, ' ').trim().toLowerCase()
       const describe = (el: Element) => {
         const text = (el.textContent ?? '').replace(/\s+/g, ' ').trim().slice(0, 50)
@@ -65,6 +66,7 @@ export async function runChecks(opened: OpenedDesign, viewport: Viewport, evalCa
         scrollWidth: document.documentElement.scrollWidth,
         scrollHeight: document.documentElement.scrollHeight,
         missingText: required.filter((r) => !pageText.includes(norm(r))),
+        leakedBrands: foreign.filter((b) => new RegExp(`\\b${b.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`, 'i').test(document.documentElement.outerHTML)),
         brokenImages: [...document.images]
           .filter((img) => img.complete && img.naturalWidth === 0 && img.getBoundingClientRect().width > 0)
           .map((img) => img.currentSrc || img.src),
@@ -76,6 +78,7 @@ export async function runChecks(opened: OpenedDesign, viewport: Viewport, evalCa
       }
     },
     evalCase.requiredText,
+    evalCase.foreignBrands,
     viewport.fixed,
   )
 
@@ -133,6 +136,11 @@ export async function runChecks(opened: OpenedDesign, viewport: Viewport, evalCa
       id: at('required-copy'),
       pass: metrics.missingText.length === 0,
       detail: metrics.missingText.length ? `missing: ${list(metrics.missingText.map((t) => `"${t}"`))}` : 'ok',
+    },
+    {
+      id: at('no-brand-leak'),
+      pass: metrics.leakedBrands.length === 0,
+      detail: metrics.leakedBrands.length ? `names another brief's brand: ${list(metrics.leakedBrands)}` : 'ok',
     },
     {
       id: at('contrast'),

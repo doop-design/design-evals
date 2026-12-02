@@ -3,7 +3,9 @@ import { readFile, writeFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import puppeteer, { type Browser, type Page } from 'puppeteer-core'
+import { routeAssets } from './assets.ts'
 import { runChecks } from './checks.ts'
+import { slopFeatures } from './slop.ts'
 import type { EvalCase, RenderResult, Viewport } from './types.ts'
 import { viewportsFor } from './types.ts'
 
@@ -47,6 +49,7 @@ export async function openDesign(browser: Browser, html: string, viewport: Viewp
   page.on('response', (response) => {
     if (response.status() >= 400) failedRequests.push(`${response.status()} ${response.url()}`)
   })
+  await routeAssets(page)
   await page.setViewport({ width: viewport.width, height: viewport.height, deviceScaleFactor: 1 })
   try {
     await page.setContent(html, { waitUntil: 'load', timeout: LOAD_TIMEOUT_MS })
@@ -61,6 +64,11 @@ export async function openDesign(browser: Browser, html: string, viewport: Viewp
   return { page, pageErrors, failedRequests }
 }
 
+/**
+ * A capture past the viewport draws a pinned `100vh` sidebar as stopping after the first screen, which the judge
+ * then blamed on the design. Pinned (fixed or sticky) elements as tall as the viewport are stretched to the page's
+ * height for the capture, as a person scrolling would see them, and put back afterwards.
+ */
 async function screenshot(page: Page, viewport: Viewport, path: string): Promise<void> {
   if (viewport.fixed) {
     await page.screenshot({ path, clip: { x: 0, y: 0, width: viewport.width, height: viewport.height } })
@@ -69,7 +77,29 @@ async function screenshot(page: Page, viewport: Viewport, path: string): Promise
   const fullHeight = await page.evaluate(() => document.documentElement.scrollHeight)
   const cap = viewport.name === 'mobile' ? MAX_SHOT_HEIGHT.mobile : MAX_SHOT_HEIGHT.desktop
   const height = Math.max(viewport.height, Math.min(fullHeight, cap))
-  await page.screenshot({ path, clip: { x: 0, y: 0, width: viewport.width, height }, captureBeyondViewport: true })
+  await page.evaluate((pageHeight: number) => {
+    for (const el of document.querySelectorAll<HTMLElement>('body *')) {
+      const style = getComputedStyle(el)
+      if (style.position !== 'fixed' && style.position !== 'sticky') continue
+      const rect = el.getBoundingClientRect()
+      if (rect.height < window.innerHeight * 0.9 || rect.top > 1) continue
+      el.dataset.evalStyle = el.getAttribute('style') ?? ''
+      el.style.setProperty('height', `${pageHeight}px`, 'important')
+      el.style.setProperty('max-height', 'none', 'important')
+      if (style.position === 'fixed') el.style.setProperty('position', 'absolute', 'important')
+      else el.style.setProperty('position', 'relative', 'important')
+    }
+  }, fullHeight)
+  try {
+    await page.screenshot({ path, clip: { x: 0, y: 0, width: viewport.width, height }, captureBeyondViewport: true })
+  } finally {
+    await page.evaluate(() => {
+      for (const el of document.querySelectorAll<HTMLElement>('[data-eval-style]')) {
+        el.setAttribute('style', el.dataset.evalStyle ?? '')
+        delete el.dataset.evalStyle
+      }
+    })
+  }
 }
 
 /** Renders `design.html` (or the given HTML) in `dir` at every viewport of its case: screenshots plus checks. */
@@ -89,6 +119,7 @@ export async function renderDesign(
       await screenshot(opened.page, viewport, join(dir, shot))
       result.shots.push(shot)
       result.checks.push(...(await runChecks(opened, viewport, evalCase)))
+      result.slop ??= await slopFeatures(opened.page)
       result.perturbed ??= await opened.page.evaluate(() => document.documentElement.getAttribute('data-eval-perturbed'))
     } finally {
       await opened.page.close()

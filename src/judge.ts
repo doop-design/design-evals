@@ -1,9 +1,6 @@
-import Anthropic from '@anthropic-ai/sdk'
-import { zodOutputFormat } from '@anthropic-ai/sdk/helpers/zod'
-import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { z } from 'zod'
-import type { Effort } from './generate.ts'
+import { type LabelledImage, type ModelSpec, complete } from './backends.ts'
 import type { EvalCase } from './types.ts'
 
 export const CRITERIA = ['brief_fidelity', 'hierarchy', 'alignment', 'spacing', 'typography', 'color', 'polish'] as const
@@ -34,54 +31,30 @@ Rules:
 - Order is arbitrary: the label A or B says nothing about quality.
 - Use "tie" only when you genuinely cannot separate them.`
 
-export interface JudgeConfig {
-  model: string
-  effort: Effort
-}
+export type JudgeConfig = ModelSpec
 
 export interface DesignShots {
   dir: string
   shots: string[]
 }
 
-let client: Anthropic | undefined
-function anthropic(): Anthropic {
-  client ??= new Anthropic()
-  return client
-}
-
-async function imageBlocks(label: string, design: DesignShots): Promise<Anthropic.ContentBlockParam[]> {
-  const blocks: Anthropic.ContentBlockParam[] = []
-  for (const shot of design.shots) {
-    const data = (await readFile(join(design.dir, shot))).toString('base64')
-    blocks.push({ type: 'text', text: `Design ${label}, ${shot.replace(/\.png$/, '').replace(/^.*-/, '')}:` })
-    blocks.push({ type: 'image', source: { type: 'base64', media_type: 'image/png', data } })
-  }
-  return blocks
+function images(label: string, design: DesignShots): LabelledImage[] {
+  return design.shots.map((shot) => ({
+    label: `Design ${label}, ${shot.replace(/\.png$/, '').replace(/^.*-/, '')}`,
+    path: join(design.dir, shot),
+  }))
 }
 
 async function judgeOnce(c: EvalCase, a: DesignShots, b: DesignShots, config: JudgeConfig): Promise<RawVerdict> {
   const format = c.kind === 'web' ? 'a responsive web page, shown at desktop and mobile widths' : `a ${c.width}x${c.height} marketing graphic`
-  const response = await anthropic().messages.parse({
-    model: config.model,
-    max_tokens: 16000,
-    thinking: { type: 'adaptive' },
-    output_config: { effort: config.effort, format: zodOutputFormat(VerdictSchema) },
+  const completion = await complete(config, {
     system: SYSTEM,
-    messages: [
-      {
-        role: 'user',
-        content: [
-          { type: 'text', text: `Brief (${format}): ${c.brief}` },
-          ...(await imageBlocks('A', a)),
-          ...(await imageBlocks('B', b)),
-          { type: 'text', text: 'Which design is better? Judge each criterion, then the overall winner.' },
-        ],
-      },
-    ],
+    prompt: `Brief (${format}): ${c.brief}\n\nWhich design is better? Judge each criterion, then the overall winner.`,
+    images: [...images('A', a), ...images('B', b)],
+    schema: VerdictSchema,
   })
-  if (!response.parsed_output) throw new Error(`Judge gave no verdict (stop_reason ${response.stop_reason})`)
-  return response.parsed_output
+  if (!completion.parsed) throw new Error(`Judge gave no verdict (stop_reason ${completion.stopReason})`)
+  return completion.parsed
 }
 
 export type Outcome = 'x' | 'y' | 'tie'

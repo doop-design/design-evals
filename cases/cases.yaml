@@ -4,12 +4,14 @@
 # --- Web UI ---------------------------------------------------------------------------------------------
 
 - id: landing-saas
+  brand: Tally
   kind: web
   brief: Landing page for Tally, a time-tracking tool for freelance designers. Calm, confident, not corporate. Hero, three benefits, a testimonial, pricing teaser and footer.
   requiredText: ["Tally", "Start tracking free"]
   tags: [landing, marketing-site]
 
 - id: pricing
+  brand: Northwind
   kind: web
   brief: Pricing page for Northwind, an analytics product for small e-commerce shops. Three tiers (Starter, Growth, Scale) with monthly prices, a feature comparison and an FAQ.
   requiredText: ["Starter", "Growth", "Scale"]
@@ -28,6 +30,7 @@
   tags: [app, forms]
 
 - id: signup
+  brand: Fieldnote
   kind: web
   brief: Sign-up page for Fieldnote, a note-taking app for researchers. Email and password form, sign up with Google, and a short value proposition beside the form.
   requiredText: ["Fieldnote", "Create account"]
@@ -58,6 +61,7 @@
   tags: [commerce, forms]
 
 - id: not-found
+  brand: Kestrel
   kind: web
   brief: A 404 page for a playful outdoor gear brand called Kestrel. Friendly message, a search field and links back to popular categories.
   requiredText: ["Kestrel", "404"]
@@ -66,6 +70,7 @@
 # --- Marketing assets -----------------------------------------------------------------------------------
 
 - id: og-launch
+  brand: Tally
   kind: marketing
   width: 1200
   height: 630
@@ -74,6 +79,7 @@
   tags: [social, launch]
 
 - id: social-square
+  brand: Yirgacheffe
   kind: marketing
   width: 1080
   height: 1080
@@ -82,6 +88,7 @@
   tags: [social, product]
 
 - id: ad-300x250
+  brand: Northwind
   kind: marketing
   width: 300
   height: 250
@@ -98,6 +105,7 @@
   tags: [email, sale]
 
 - id: hero-banner
+  brand: Frontier 2027
   kind: marketing
   width: 1920
   height: 600

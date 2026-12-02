@@ -1,20 +1,11 @@
-import Anthropic from '@anthropic-ai/sdk'
+import { type ModelSpec, complete, specLabel } from './backends.ts'
 import type { EvalCase, GenerationMeta } from './types.ts'
 
-export type Effort = 'low' | 'medium' | 'high' | 'xhigh' | 'max'
-
 export interface GeneratorConfig {
-  model: string
-  effort: Effort
+  spec: ModelSpec
   /** The system prompt under test; the output contract below is the harness's and stays fixed. */
   systemPrompt: string
   promptName: string
-}
-
-let client: Anthropic | undefined
-function anthropic(): Anthropic {
-  client ??= new Anthropic()
-  return client
 }
 
 function formatLine(c: EvalCase): string {
@@ -59,28 +50,19 @@ export async function generateDesign(
   config: GeneratorConfig,
 ): Promise<{ html: string | null; meta: GenerationMeta; raw: string }> {
   const started = Date.now()
-  const stream = anthropic().messages.stream({
-    model: config.model,
-    max_tokens: 64000,
-    thinking: { type: 'adaptive' },
-    output_config: { effort: config.effort },
-    system: config.systemPrompt,
-    messages: [{ role: 'user', content: briefFor(c) }],
-  })
-  const message = await stream.finalMessage()
-  const raw = message.content.map((block) => (block.type === 'text' ? block.text : '')).join('')
+  const completion = await complete(config.spec, { system: config.systemPrompt, prompt: briefFor(c) })
   return {
-    html: message.stop_reason === 'refusal' ? null : extractHtml(raw),
-    raw,
+    html: completion.stopReason === 'refusal' ? null : extractHtml(completion.text),
+    raw: completion.text,
     meta: {
       caseId: c.id,
       sample,
-      model: config.model,
-      effort: config.effort,
+      model: specLabel(config.spec),
+      effort: config.spec.effort,
       prompt: config.promptName,
-      stopReason: message.stop_reason,
-      inputTokens: message.usage.input_tokens,
-      outputTokens: message.usage.output_tokens,
+      stopReason: completion.stopReason,
+      inputTokens: completion.inputTokens,
+      outputTokens: completion.outputTokens,
       ms: Date.now() - started,
     },
   }

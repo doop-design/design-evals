@@ -4,10 +4,12 @@ import { basename, join, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
 import type { Browser } from 'puppeteer-core'
 import { caseById, loadCases } from './cases.ts'
-import { type Effort, generateDesign } from './generate.ts'
+import { parseModelSpec, specLabel } from './backends.ts'
+import { generateDesign } from './generate.ts'
 import { CRITERIA, type JudgeConfig, type Outcome, type PairVerdict, judgePair } from './judge.ts'
 import { DEFECT_NAMES, type Defect, perturb } from './perturb.ts'
 import { launchBrowser, renderDesign } from './render.ts'
+import { TELLS, type Tell, similarity, slopScore } from './slop.ts'
 import { failuresHtml, page, shotsHtml } from './report.ts'
 import { clusteredMean, formatEstimate } from './stats.ts'
 import type { EvalCase, RenderResult } from './types.ts'
@@ -16,16 +18,19 @@ import { type DesignRef, escapeHtml, listDesigns, log, mapLimit } from './util.t
 const USAGE = `design-evals <command> [options]
 
   run        Generate designs from a prompt, then render and check them
-             --name <run> --prompt <file> [--model claude-opus-5-5] [--effort high] [--samples 3] [--cases a,b] [--concurrency 4]
+             --name <run> --prompt <file> [--model [backend:]model, e.g. claude-cli:claude-opus-5-5, codex-cli:gpt-6.2-astra] [--effort high] [--samples 3] [--cases a,b] [--concurrency 4]
   import     Bring hand-made designs (<caseId>.html) in as a run
              --name <run> --dir <dir>
   check      Render and check every design in a run again
              --run <dir>
   compare    Pairwise-judge two runs; the same run twice is an A/A test (sample 0 vs 1, 2 vs 3...)
-             --a <dir> --b <dir> [--judge-model claude-opus-5-5] [--judge-effort medium] [--concurrency 4]
+             --a <dir> --b <dir> [--judge-model [backend:]model] [--judge-effort medium] [--concurrency 4]
   calibrate  Inject known defects into a run's designs: does the judge, and do the checks, catch them?
              --run <dir> [--defects a,b] [--no-judge] [--judge-model ...] [--judge-effort ...] [--concurrency 4]
+  slop       AI-slop metrics for one or more runs: tells per design, and sameness across different briefs
+             --runs <dir,dir,...>
 
+Backends: api (ANTHROPIC_API_KEY), claude-cli, codex-cli. A bare model id uses api when the key is set, else claude-cli.
 Defects: ${DEFECT_NAMES.join(', ')}`
 
 const { positionals, values } = parseArgs({
@@ -40,6 +45,7 @@ const { positionals, values } = parseArgs({
     concurrency: { type: 'string', default: '4' },
     dir: { type: 'string' },
     run: { type: 'string' },
+    runs: { type: 'string' },
     a: { type: 'string' },
     b: { type: 'string' },
     defects: { type: 'string' },
@@ -50,17 +56,12 @@ const { positionals, values } = parseArgs({
   },
 })
 
-const EFFORTS: Effort[] = ['low', 'medium', 'high', 'xhigh', 'max']
-function effort(value: string | undefined): Effort {
-  if (!EFFORTS.includes(value as Effort)) throw new Error(`Effort must be one of ${EFFORTS.join(', ')}`)
-  return value as Effort
-}
 function required(value: string | undefined, flag: string): string {
   if (!value) throw new Error(`--${flag} is required\n\n${USAGE}`)
   return value
 }
 const concurrency = Number(values.concurrency)
-const judgeConfig = (): JudgeConfig => ({ model: values['judge-model'] as string, effort: effort(values['judge-effort']) })
+const judgeConfig = (): JudgeConfig => parseModelSpec(values['judge-model'] as string, values['judge-effort'] as string)
 
 async function readRender(dir: string, prefix = ''): Promise<RenderResult | null> {
   const path = join(dir, `${prefix}checks.json`)
@@ -105,13 +106,12 @@ async function commandRun(): Promise<void> {
   const samples = Number(values.samples)
   const runDir = join('runs', name)
   const config = {
-    model: values.model as string,
-    effort: effort(values.effort),
+    spec: parseModelSpec(values.model as string, values.effort as string),
     systemPrompt: await readFile(promptPath, 'utf8'),
     promptName: basename(promptPath),
   }
   await mkdir(runDir, { recursive: true })
-  await writeFile(join(runDir, 'config.json'), JSON.stringify({ ...config, samples, cases: selected.map((c) => c.id) }, null, 2))
+  await writeFile(join(runDir, 'config.json'), JSON.stringify({ ...config, model: specLabel(config.spec), samples, cases: selected.map((c) => c.id) }, null, 2))
 
   const jobs = selected.flatMap((c) => Array.from({ length: samples }, (_, sample) => ({ c, sample })))
   await mapLimit(jobs, concurrency, async ({ c, sample }) => {
@@ -200,7 +200,8 @@ async function commandCompare(): Promise<void> {
   const cases = loadCases()
   const pairs = pairsFor(aDir, bDir)
   if (pairs.length === 0) throw new Error('No pairs: the runs share no cases (an A/A test needs 2+ samples per case)')
-  const reportDir = join('runs', `compare-${basename(aDir)}-vs-${aa ? 'self' : basename(bDir)}`)
+  const judgeName = judgeConfig().model.replace(/[^a-z0-9.-]/gi, '')
+  const reportDir = join('runs', `compare-${basename(aDir)}-vs-${aa ? 'self' : basename(bDir)}-judge-${judgeName}`)
   await mkdir(reportDir, { recursive: true })
 
   const browser = await launchBrowser()
@@ -267,7 +268,7 @@ async function commandCalibrate(): Promise<void> {
   for (const d of defects) if (!DEFECT_NAMES.includes(d)) throw new Error(`Unknown defect ${d}`)
   const cases = loadCases()
   const originals = [...Map.groupBy(listDesigns(runDir), (r) => r.caseId).values()].map((refs) => refs[0] as DesignRef)
-  const outDir = join('runs', `calibrate-${basename(runDir)}`)
+  const outDir = join('runs', `calibrate-${basename(runDir)}${values['no-judge'] ? '' : `-judge-${judgeConfig().model.replace(/[^a-z0-9.-]/gi, '')}`}`)
 
   const browser = await launchBrowser()
   const jobs = originals.flatMap((original) => defects.map((defect) => ({ original, defect, dir: join(outDir, original.caseId, defect) })))
@@ -332,7 +333,73 @@ async function commandCalibrate(): Promise<void> {
   log(`Report: ${join(outDir, 'report.html')}`)
 }
 
+async function commandSlop(): Promise<void> {
+  const runDirs = required(values.runs ?? values.run, 'runs').split(',')
+  const cases = loadCases()
+  const tellNames = Object.keys(TELLS) as Tell[]
+  const sections: string[] = []
+  const summaryRows: string[] = []
+  log(`${'run'.padEnd(14)} ${'slop score'.padEnd(34)} ${'sameness across briefs'.padEnd(24)} same brief`)
+  for (const runDir of runDirs) {
+    const refs = listDesigns(runDir)
+    const browser = await launchBrowser()
+    try {
+      const missing: DesignRef[] = []
+      for (const ref of refs) if (!(await readRender(ref.dir))?.slop) missing.push(ref)
+      await renderAll(browser, cases, missing, true)
+    } finally {
+      await browser.close()
+    }
+    const designs: { ref: DesignRef; render: RenderResult; slop: NonNullable<RenderResult['slop']>; kind: string }[] = []
+    for (const ref of refs) {
+      const render = await readRender(ref.dir)
+      if (render?.slop) designs.push({ ref, render, slop: render.slop, kind: caseById(cases, ref.caseId).kind })
+    }
+    const score = clusteredMean(
+      new Map([...Map.groupBy(designs, (d) => d.ref.caseId)].map(([id, ds]) => [id, ds.map((d) => slopScore(d.slop))])),
+    )
+    // Sameness: fingerprint similarity between designs of different briefs of the same kind; same-brief pairs for scale.
+    const across: number[] = []
+    const within: number[] = []
+    for (const [i, a] of designs.entries()) {
+      for (const b of designs.slice(i + 1)) {
+        if (a.kind !== b.kind) continue
+        ;(a.ref.caseId === b.ref.caseId ? within : across).push(similarity(a.slop.fingerprint, b.slop.fingerprint))
+      }
+    }
+    const avg = (v: number[]) => (v.length ? v.reduce((x, y) => x + y, 0) / v.length : Number.NaN)
+    const pct = (v: number) => (Number.isNaN(v) ? 'n/a' : `${Math.round(v * 100)}%`)
+    const name = basename(runDir)
+    log(`${name.padEnd(14)} ${formatEstimate(score).padEnd(34)} ${pct(avg(across)).padEnd(24)} ${pct(avg(within))}`)
+    const frequency = tellNames.map((t) => designs.filter((d) => d.slop.tells.includes(t)).length)
+    summaryRows.push(
+      `<tr><td><b>${escapeHtml(name)}</b></td><td>${formatEstimate(score)}</td><td>${pct(avg(across))}</td><td>${pct(avg(within))}</td>${frequency
+        .map((n) => `<td>${n}/${designs.length}</td>`)
+        .join('')}</tr>`,
+    )
+    sections.push(
+      `<h2>${escapeHtml(name)}</h2>${designs
+        .map(
+          (d) => `<div class="row"><h3>${escapeHtml(d.ref.caseId)}/${d.ref.sample}: slop ${Math.round(slopScore(d.slop) * 100)}%</h3>
+          <div>${shotsHtml('runs', d.ref.dir, d.render.shots.slice(0, 1))}</div>
+          <div><ul>${d.slop.tells.map((t) => `<li>${escapeHtml(TELLS[t])}</li>`).join('') || '<li>No tells</li>'}</ul>${
+            d.slop.phrases.length ? `<p>Phrases: ${escapeHtml(d.slop.phrases.join(', '))}</p>` : ''
+          }<p class="tie">${escapeHtml(d.slop.fingerprint.filter((f) => !f.startsWith('tell:')).join(' · '))}</p></div></div>`,
+        )
+        .join('')}`,
+    )
+  }
+  const body = `<h1>AI slop</h1>
+    <div class="summary"><p><b>Slop score</b>: share of the ${tellNames.length} tells a design shows (heuristics; each tell is a weak signal on its own). <b>Sameness across briefs</b>: how alike a run's designs for <i>different</i> briefs are in style (font, palette, shape, tells); high means one template for everything. Same-brief sameness is shown for scale.</p>
+    <table><tr><th>Run</th><th>Slop score</th><th>Sameness across briefs</th><th>Same brief</th>${tellNames.map((t) => `<th title="${escapeHtml(TELLS[t])}">${t}</th>`).join('')}</tr>${summaryRows.join('')}</table></div>
+    ${sections.join('')}`
+  const out = join('runs', `slop-${runDirs.map((r) => basename(r)).join('-')}.html`)
+  await writeFile(out, page('AI slop', body))
+  log(`Report: ${out}`)
+}
+
 const COMMANDS: Record<string, () => Promise<void>> = {
+  slop: commandSlop,
   run: commandRun,
   import: commandImport,
   check: commandCheck,
