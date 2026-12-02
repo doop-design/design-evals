@@ -1,9 +1,10 @@
 import Anthropic from '@anthropic-ai/sdk'
 import { zodOutputFormat } from '@anthropic-ai/sdk/helpers/zod'
 import { spawn } from 'node:child_process'
+import { existsSync } from 'node:fs'
 import { copyFile, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { homedir, tmpdir } from 'node:os'
+import { delimiter, join } from 'node:path'
 import { z } from 'zod'
 
 /**
@@ -54,6 +55,17 @@ export interface Completion<T> {
   stopReason: string | null
   inputTokens: number
   outputTokens: number
+}
+
+/**
+ * The Claude Code binary: CLAUDE_BIN, else `claude` on PATH, else the local install a shell alias usually points at
+ * (`~/.claude/local/claude`), which a child process cannot see through the alias.
+ */
+function claudeBin(): string {
+  if (process.env.CLAUDE_BIN) return process.env.CLAUDE_BIN
+  const onPath = (process.env.PATH ?? '').split(delimiter).some((dir) => dir && existsSync(join(dir, 'claude')))
+  const local = join(homedir(), '.claude', 'local', 'claude')
+  return !onPath && existsSync(local) ? local : 'claude'
 }
 
 const CLI_TIMEOUT_MS = 20 * 60_000
@@ -173,7 +185,7 @@ async function completeClaudeCli<T>(spec: ModelSpec, request: CompletionRequest<
       '--output-format', 'json',
       ...(request.schema ? ['--json-schema', JSON.stringify(jsonSchema(request.schema))] : []),
     ]
-    const out = ClaudeResult.parse(JSON.parse(await run(process.env.CLAUDE_BIN || 'claude', args, { cwd: dir, stdin: imageNote + request.prompt })))
+    const out = ClaudeResult.parse(JSON.parse(await run(claudeBin(), args, { cwd: dir, stdin: imageNote + request.prompt })))
     if (out.is_error) throw new Error(`claude failed: ${out.result ?? 'unknown error'}`)
     return {
       text: out.result ?? '',
