@@ -87,6 +87,11 @@ export ANTHROPIC_API_KEY=...        # generation and judging; checks and defect 
 export CHROME_PATH=/path/to/chrome  # optional: otherwise found in the usual places
 ```
 
+The CLI backends start `claude` and `codex` from `PATH`, not through your shell, so an alias or shell function is
+not seen. If `claude --version` and `which claude` disagree, point the eval at the right binary:
+`export CLAUDE_BIN="$(command -v claude)"` won't help with an alias, so use its real path (for example
+`~/.claude/local/claude`); `CODEX_BIN` does the same for Codex.
+
 Node 24+ runs the TypeScript directly (`node src/cli.ts`, or `bun run evals`).
 
 ## Use

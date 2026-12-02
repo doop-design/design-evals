@@ -173,7 +173,7 @@ async function completeClaudeCli<T>(spec: ModelSpec, request: CompletionRequest<
       '--output-format', 'json',
       ...(request.schema ? ['--json-schema', JSON.stringify(jsonSchema(request.schema))] : []),
     ]
-    const out = ClaudeResult.parse(JSON.parse(await run('claude', args, { cwd: dir, stdin: imageNote + request.prompt })))
+    const out = ClaudeResult.parse(JSON.parse(await run(process.env.CLAUDE_BIN || 'claude', args, { cwd: dir, stdin: imageNote + request.prompt })))
     if (out.is_error) throw new Error(`claude failed: ${out.result ?? 'unknown error'}`)
     return {
       text: out.result ?? '',
@@ -216,7 +216,7 @@ async function completeCodexCli<T>(spec: ModelSpec, request: CompletionRequest<T
       ...(request.schema ? ['--output-schema', schemaFile] : []),
       '-',
     ]
-    await run('codex', args, { cwd: dir, stdin: prompt })
+    await run(process.env.CODEX_BIN || 'codex', args, { cwd: dir, stdin: prompt })
     const text = await readFile(outFile, 'utf8')
     return {
       text,
