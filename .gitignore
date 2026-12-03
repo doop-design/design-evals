@@ -1,6 +1,6 @@
 node_modules/
 runs/
 .env
-runs-*.log
-.cache/
-cmp-*.log
+# Zoom's marks and photos are Zoom's: fetched by kits/zoom/fetch-assets.sh, not committed.
+kits/zoom/assets/*.jpg
+kits/zoom/assets/logo*.svg
