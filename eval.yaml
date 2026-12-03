@@ -1,0 +1,38 @@
+# Zoom social banners (1080x1080): does each model follow the brand kit, and is the banner sound?
+# Run: npm run eval. View: npx promptfoo view. Comment out models to run fewer.
+description: Zoom banners
+
+prompts:
+  - '{{message}}'
+
+providers:
+  - id: file://src/provider.ts
+    config: { model: 'claude:claude-opus-5-5' }
+  - id: file://src/provider.ts
+    config: { model: 'claude:claude-sonnet-5-5' }
+  - id: file://src/provider.ts
+    config: { model: 'codex:gpt-6.2-astra' }
+  # The baseline: the brand's name, logo and photos without the kit. The checks should score it lower.
+  - id: file://src/provider.ts
+    config: { model: 'claude:claude-opus-5-5', kit: name-only }
+
+tests:
+  - description: ai-companion
+    vars: { message: AI Companion is included with paid Zoom Workplace plans, cta: Learn more }
+  - description: summaries
+    vars: { message: 'meeting summaries and action items, written while you talk', cta: Try AI Companion }
+  - description: one-app
+    vars: { message: 'meet, chat and call from one app', cta: Sign up free }
+
+defaultTest:
+  assert:
+    # Deterministic: measured from the rendered banner.
+    - { type: javascript, value: file://src/assertions.ts:check, config: { check: brand-colours }, metric: brand-colours }
+    - { type: javascript, value: file://src/assertions.ts:check, config: { check: brand-fonts }, metric: brand-fonts }
+    - { type: javascript, value: file://src/assertions.ts:check, config: { check: brand-logo }, metric: brand-logo }
+    - { type: javascript, value: file://src/assertions.ts:check, config: { check: fits }, metric: fits }
+    - { type: javascript, value: file://src/assertions.ts:check, config: { check: text-overlap }, metric: text-overlap }
+    - { type: javascript, value: file://src/assertions.ts:check, config: { check: type-scale }, metric: type-scale }
+    - { type: javascript, value: file://src/assertions.ts:check, config: { check: min-text-size }, metric: min-text-size }
+    # Judged: every kit rule, from the screenshot.
+    - { type: javascript, value: file://src/assertions.ts:brandRules, metric: brand-rules }
