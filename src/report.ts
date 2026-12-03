@@ -1,7 +1,7 @@
 import { readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { Score, Verdict } from './checks.ts'
-import { passRate, type Row, type Run } from './results.ts'
+import { checkPassRate, passRate, type Row, type Run } from './results.ts'
 
 /**
  * The report: one static HTML page beside `results.json`, drawn from it alone. A summary of every model's pass rate
@@ -80,6 +80,12 @@ function adSection(run: Run, ad: Run['ads'][number]): string {
 </section>`
 }
 
+function gateBanner(run: Run): string {
+  if (!run.gate) return ''
+  if (run.gate.pass) return `<p class="gate pass">Gate passed: every model given the kit passed at least ${Math.round(run.gate.minPassRate * 100)}% of its checks and beat the baseline.</p>`
+  return `<div class="gate fail"><b>Gate failed</b><ul>${run.gate.failures.map((f) => `<li>${esc(f)}</li>`).join('')}</ul></div>`
+}
+
 export function renderReport(run: Run): string {
   const minutes = run.finishedAt ? Math.round((Date.parse(run.finishedAt) - Date.parse(run.startedAt)) / 60000) : null
   const status = run.finishedAt ? `${run.rows.length} banners in ${minutes} min` : `running: ${run.rows.length} banners so far`
@@ -133,13 +139,38 @@ summary{cursor:pointer;color:#5f5e5b}
 .v-follows{border-color:#0e9f6e!important}.v-follows .verdict{color:#0e9f6e}
 .evidence{color:#5f5e5b}
 .waiting{color:#9c9b99}
+.gate{border-radius:10px;padding:10px 14px;margin:-12px 0 24px;font-size:13px}
+.gate.pass{background:#e6f5ee;color:#0e7a52}
+.gate.fail{background:#fdecea;color:#b3261e}
+.gate ul{margin:4px 0 0;padding-left:18px}
 </style></head><body><main>
 <h1>Banner eval</h1>
 <p class="meta">${esc(run.id)} · ${status} · judge ${esc(run.judge)}</p>
+${gateBanner(run)}
 <div class="panel">${summary(run)}
 <p class="note">Share of each model's banners that passed. Hover a chip for its measurement; open "Judge" for every rule's verdict.</p></div>
 ${run.ads.map((ad) => adSection(run, ad)).join('\n')}
 </main></body></html>
+`
+}
+
+/** The summary as Markdown: the gate, then each model's pass rate per check. */
+export function markdownSummary(run: Run): string {
+  const checks = ['all', ...run.checks]
+  const rate = (model: string, check: string) => {
+    const { passed, total } = passRate(run, model, check)
+    return `${passed}/${total}`
+  }
+  const gateLine = !run.gate ? '' : run.gate.pass ? '**Gate passed.**' : `**Gate failed:**\n${run.gate.failures.map((f) => `- ${f}`).join('\n')}`
+  return `## Banner eval ${run.id}
+
+${gateLine}
+
+| model | checks passed | ${checks.map((c) => (c === 'all' ? 'every check' : c)).join(' | ')} |
+|---|---|${checks.map(() => '---').join('|')}|
+${run.models.map((m) => `| ${m} | ${Math.round(checkPassRate(run, m) * 100)}% | ${checks.map((c) => rate(m, c)).join(' | ')} |`).join('\n')}
+
+The report with every banner is in the run's artifact: \`${run.id}/report.html\`.
 `
 }
 

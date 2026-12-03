@@ -23,6 +23,18 @@ Models run through the Claude Code and Codex CLIs, on the subscriptions they are
 is not the one you use (a shell alias, say), set `CLAUDE_BIN`; `CODEX_BIN` likewise. Chrome is found in the usual
 places, or set `CHROME_PATH`.
 
+## CI
+
+`.github/workflows/eval.yml` runs the eval on GitHub Actions: on pull requests that touch the eval (every model and
+ad once), nightly (the whole set, which catches a model getting worse) and by hand (Actions → eval → Run workflow,
+with optional `only` words and `repeat`). The job fails when the gate in `evals.yaml` fails: a model given the kit
+passes under 80% of its checks, or the name-only baseline does as well as one, so the checks no longer separate
+them. The report is the run's `eval-report` artifact, the pass rates are on the job's summary page.
+
+It needs repository secrets: `ANTHROPIC_API_KEY` (or `CLAUDE_CODE_OAUTH_TOKEN` from `claude setup-token`) for the
+Claude models and the judge, and `OPENAI_API_KEY` for the Codex model. A full run makes 48 banners and 48 judge
+calls, so it costs real money on API keys, and takes one to two hours.
+
 ## Checks
 
 Deterministic, measured from the rendered banner:

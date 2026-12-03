@@ -1,0 +1,70 @@
+# Runs the banner eval and fails when the gate in evals.yaml fails. The report with every banner is uploaded as the
+# run's artifact; the pass rates are on the job's summary page.
+#
+# Secrets: ANTHROPIC_API_KEY (or CLAUDE_CODE_OAUTH_TOKEN from `claude setup-token`) for the Claude models and the
+# judge, OPENAI_API_KEY for the Codex model. A model whose secret is missing fails its banners.
+name: eval
+
+on:
+  workflow_dispatch:
+    inputs:
+      only:
+        description: Run only banners whose model or ad contains every one of these words (space-separated)
+        required: false
+        default: ''
+      repeat:
+        description: Tries per model and ad (empty for the repeat in evals.yaml)
+        required: false
+        default: ''
+  pull_request:
+    paths: [evals.yaml, prompts/**, kits/**, src/**, package.json, bun.lock, .github/workflows/eval.yml]
+  schedule:
+    - cron: '0 3 * * *' # nightly, the whole set: catches a model getting worse
+
+concurrency:
+  group: eval-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  eval:
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    env:
+      ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+      CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+      OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+      CHROME_PATH: /usr/bin/google-chrome
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .node-version
+      - uses: oven-sh/setup-bun@v2
+      - run: bun install --frozen-lockfile
+      - name: Install the model CLIs
+        run: npm install --global @anthropic-ai/claude-code @openai/codex
+      - name: Sign Codex in
+        if: env.OPENAI_API_KEY != ''
+        run: printenv OPENAI_API_KEY | codex login --with-api-key
+      - run: ./kits/zoom/fetch-assets.sh
+      - name: Run the eval
+        env:
+          ONLY: ${{ inputs.only }}
+          REPEAT: ${{ inputs.repeat }}
+          EVENT: ${{ github.event_name }}
+        run: |
+          args=()
+          for word in $ONLY; do args+=(--only "$word"); done
+          # A pull request runs every model and ad once; dispatch and the nightly run use evals.yaml's repeat.
+          if [ -n "$REPEAT" ]; then args+=(--repeat "$REPEAT"); elif [ "$EVENT" = pull_request ]; then args+=(--repeat 1); fi
+          npm run eval -- "${args[@]}"
+      - name: Upload the report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: eval-report
+          path: runs/
+          if-no-files-found: ignore

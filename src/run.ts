@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs'
-import { mkdir, writeFile } from 'node:fs/promises'
+import { appendFile, mkdir, writeFile } from 'node:fs/promises'
 import { basename, join, relative } from 'node:path'
 import { parseArgs } from 'node:util'
 import { parse } from 'yaml'
@@ -8,8 +8,8 @@ import { type KitMode, makeBanner } from './banner.ts'
 import { CHECK_NAMES, deterministicChecks, judge } from './checks.ts'
 import { kitAt } from './kit.ts'
 import { closeBrowser } from './render.ts'
-import { writeReport } from './report.ts'
-import { passRate, type Row, type Run } from './results.ts'
+import { markdownSummary, writeReport } from './report.ts'
+import { gate, passRate, type Row, type Run } from './results.ts'
 
 /**
  * Runs the eval: every model makes every ad `repeat` times, each banner is checked, and the results and the report
@@ -17,13 +17,15 @@ import { passRate, type Row, type Run } from './results.ts'
  *
  *   node src/run.ts [--only <text>]... [--repeat <n>]
  *
- * `--only` keeps the banners whose model label or ad key contains the text (several must all match).
+ * `--only` keeps the banners whose model label or ad key contains the text (several must all match). Exits 1 when
+ * the gate in `evals.yaml` fails.
  */
 
 const Config = z.object({
   repeat: z.number().int().min(1),
   concurrency: z.number().int().min(1),
   judge: z.string(),
+  gate: z.object({ minPassRate: z.number().min(0).max(1) }),
   models: z.array(z.object({ model: z.string(), kit: z.enum(['full', 'name-only']).default('full') })).min(1),
   ads: z.array(z.object({ kit: z.string(), id: z.string(), message: z.string(), cta: z.string() })).min(1),
 })
@@ -52,6 +54,7 @@ const run: Run = {
   models: [...new Set(jobs.map((j) => j.label))],
   ads: ads.filter((ad) => jobs.some((j) => j.ad === ad)),
   checks: CHECK_NAMES,
+  baselines: [...new Set(jobs.filter((j) => j.model.kit === 'name-only').map((j) => j.label))],
   rows: [],
 }
 
@@ -93,6 +96,7 @@ await Promise.all(
   }),
 )
 run.finishedAt = new Date().toISOString()
+run.gate = gate(run, config.gate.minPassRate)
 await save()
 await closeBrowser()
 
@@ -105,3 +109,10 @@ console.table(
   ),
 )
 console.log(`Report: ${join(dir, 'report.html')}`)
+// On GitHub Actions, the job's summary page.
+if (process.env.GITHUB_STEP_SUMMARY) await appendFile(process.env.GITHUB_STEP_SUMMARY, markdownSummary(run))
+if (run.gate.pass) console.log('Gate: passed')
+else {
+  console.log(`Gate: failed\n${run.gate.failures.map((f) => `- ${f}`).join('\n')}`)
+  process.exitCode = 1
+}
