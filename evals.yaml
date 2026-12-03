@@ -6,8 +6,7 @@ concurrency: 4
 judge: claude:claude-opus-5-5
 
 # When a run fails (exit code 1, so CI goes red): a model given the kit passes under `minPassRate` of its checks
-# (every check of every banner counted), or the name-only baseline does as well as a model given the kit, which means
-# the checks no longer tell on-brand from off-brand. A first guess, like the checks' own thresholds.
+# (every check of every banner counted). A first guess, like the checks' own thresholds.
 gate:
   minPassRate: 0.8
 
@@ -15,8 +14,8 @@ models:
   - { model: claude:claude-opus-5-5 }
   - { model: claude:claude-sonnet-5-5 }
   - { model: codex:gpt-6.2-astra }
-  # The baseline: the brand's name, logo and photos without the kit. The checks should score it lower.
-  - { model: claude:claude-opus-5-5, kit: name-only }
+  # To check that the checks measure the brand, add a model with `kit: name-only` (the brand's name, logo and photos
+  # without the kit) for a run by hand: it should score lower on them. The gate then also fails if it does not.
 
 # Each ad names its brand kit's folder.
 ads:

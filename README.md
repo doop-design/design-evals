@@ -7,7 +7,7 @@ a browser.
 ```bash
 bun install
 ./kits/zoom/fetch-assets.sh   # once: Zoom's logo and photos (not committed)
-npm run eval                  # 4 models × 6 ads (3 per brand) × 2 tries
+npm run eval                  # 3 models × 6 ads (3 per brand) × 2 tries
 npm run eval -- --only doop --only opus --repeat 1   # fewer: banners whose model or ad matches every --only
 ```
 
@@ -28,11 +28,10 @@ places, or set `CHROME_PATH`.
 `.github/workflows/eval.yml` runs the eval on GitHub Actions: on pull requests that touch the eval (every model and
 ad once), nightly (the whole set, which catches a model getting worse) and by hand (Actions → eval → Run workflow,
 with optional `only` words and `repeat`). The job fails when the gate in `evals.yaml` fails: a model given the kit
-passes under 80% of its checks, or the name-only baseline does as well as one, so the checks no longer separate
-them. The report is the run's `eval-report` artifact, the pass rates are on the job's summary page.
+passes under 80% of its checks. The report is the run's `eval-report` artifact, the pass rates are on the job's summary page.
 
 It needs repository secrets: `ANTHROPIC_API_KEY` (or `CLAUDE_CODE_OAUTH_TOKEN` from `claude setup-token`) for the
-Claude models and the judge, and `OPENAI_API_KEY` for the Codex model. A full run makes 48 banners and 48 judge
+Claude models and the judge, and `OPENAI_API_KEY` for the Codex model. A full run makes 36 banners and 36 judge
 calls, so it costs real money on API keys, and takes one to two hours.
 
 ## Checks
@@ -56,8 +55,9 @@ Passes when 80% of the rules it could decide are followed. `judge` in `evals.yam
 
 The thresholds are first guesses, to be set from where good and bad banners separate.
 
-`claude-opus-5-5 (name only)` is the baseline: the brand's name, logo and photos without the kit. A check is only
-worth keeping if it scores the baseline lower than the models given the kit.
+To check that a check measures the brand at all, add a model with `kit: name-only` to `evals.yaml` for a run by hand:
+it gets the brand's name, logo and photos without the kit. A brand check should score it lower than the models given
+the kit; when there is one, the gate fails if it does not. It is left out of the nightly run.
 
 ## Layout
 

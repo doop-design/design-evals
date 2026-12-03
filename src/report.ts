@@ -82,7 +82,7 @@ function adSection(run: Run, ad: Run['ads'][number]): string {
 
 function gateBanner(run: Run): string {
   if (!run.gate) return ''
-  if (run.gate.pass) return `<p class="gate pass">Gate passed: every model given the kit passed at least ${Math.round(run.gate.minPassRate * 100)}% of its checks and beat the baseline.</p>`
+  if (run.gate.pass) return `<p class="gate pass">Gate passed: every model given the kit passed at least ${Math.round(run.gate.minPassRate * 100)}% of its checks${run.baselines.length ? ' and beat the baseline' : ''}.</p>`
   return `<div class="gate fail"><b>Gate failed</b><ul>${run.gate.failures.map((f) => `<li>${esc(f)}</li>`).join('')}</ul></div>`
 }
 
