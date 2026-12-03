@@ -1,109 +1,73 @@
 # design-evals
 
-Evals for visual design quality: web interfaces and marketing assets. Proof of concept.
-
-It answers one question: **did this change (a prompt, a model, an effort level) make designs better or worse?**
-
-Version 1 asks it about **on-brand landing pages**: given a brand kit and a brief, does the design follow the kit,
-and is it still a good page? `suites/general.yaml` keeps the earlier mixed set of web pages and marketing assets.
-
-## On-brand (default suite)
-
-`suites/on-brand/` crosses 4 invented brand kits (`brands/*.yaml`: palette, fonts, logo, visual rules, voice) with
-3 landing-page briefs (home, launch, campaign): 12 cases. Brands are invented so a model cannot recall them. Each
-kit's logo is served to the page from `assets/<brand>/logo.svg` at `https://assets.design-evals.test/...`.
-
-| Metric | How | Layer |
-|---|---|---|
-| Palette | Share of painted area, of text, and of chromatic colour within the kit's colours, tints and shades (CIE76 ΔE ≤ 6) | Check |
-| Type | Share of text set in a kit font that actually loaded | Check |
-| Logo | The kit's logo loaded and visible in the first screen | Check |
-| Rules followed | Every kit rule (visual and voice) as a follows/breaks question to a judge | Judge |
-| Recognised (blind) | A judge sees the page and every kit, anonymised and shuffled, and picks one; chance is 1 in 4 | Judge |
-| Default leakage | Slop tells the kit did not ask for | Check |
-| Separation | Style similarity of two brands' pages for one brief (lower is better), and of one brand's pages across briefs | Check |
-| Overall | The pairwise judge, with the kit in its brief and a brand_fidelity criterion | Judge |
-
-`--kit name-only` gives the generator only the brand's name, product and logo: the baseline every brand metric must
-clearly separate from. Calibration adds four off-brand defects (`generic-palette`, `generic-font`, `no-logo`,
-`template-style`) that each take one part of the kit away.
-
-```bash
-node src/cli.ts run --name brand-opus --prompt prompts/brand-designer.md --model claude-cli:claude-opus-5-5 --samples 2
-node src/cli.ts run --name brand-opus-nokit --prompt prompts/brand-designer.md --model claude-cli:claude-opus-5-5 --kit name-only --samples 2
-node src/cli.ts brand --runs runs/brand-opus,runs/brand-opus-nokit
-node src/cli.ts calibrate --run runs/brand-opus
-```
-
-```
-case (brief + format + required copy) → model → HTML → Chromium → screenshots + checks → pairwise judge → report
-```
-
-- **Suites** (`suites/`): the on-brand suite above; `general.yaml` has 10 web pages, judged at 1440px and 375px, and 5
-  marketing assets at their exact size (`--suite suites/general.yaml`).
-- **Generator** (`src/generate.ts`): one Claude call per sample, returning one HTML document. The system prompt is
-  the variable under test (`prompts/`); the output contract (single file, allowed image, icon and font sources) is
-  fixed by the harness. Refusals are recorded, never retried on another model, so every sample is the model it says.
-- **Checks** (`src/checks.ts`): renders without script errors or broken images, no horizontal overflow or text off
-  the canvas, no clipped text, required copy present, WCAG AA contrast (axe-core), font-size and colour counts.
-- **Judge** (`src/judge.ts`): pairwise A or B, per criterion and overall, with structured output. Every pair is asked
-  in both orders; when the orders disagree it counts as a tie.
-- **Stats** (`src/stats.ts`): win rate with a 95% bootstrap interval that resamples cases, not samples.
-- **Calibration** (`src/perturb.ts`): injects known defects (misalign, low contrast, spacing chaos, font soup,
-  clipped headline, broken image, cramped) and measures whether the checks and the judge catch them.
-
-See [docs/eval-quality.md](docs/eval-quality.md) for how the eval itself is judged.
-
-## Setup
+A minimal design eval. Models make 1080×1080 social ads from a brand kit (Zoom and Doop so far), and every banner is
+checked: by code where a rule can be measured, by a judge where it cannot. The results land in a report you can open in
+a browser.
 
 ```bash
 bun install
-export ANTHROPIC_API_KEY=...        # generation and judging; checks and defect injection need none
-export CHROME_PATH=/path/to/chrome  # optional: otherwise found in the usual places
+./kits/zoom/fetch-assets.sh   # once: Zoom's logo and photos (not committed)
+npm run eval                  # 4 models × 6 ads (3 per brand) × 2 tries
+npm run eval -- --only doop --only opus --repeat 1   # fewer: banners whose model or ad matches every --only
 ```
 
-Node 24+ runs the TypeScript directly (`node src/cli.ts`, or `bun run evals`).
+Each run writes `runs/<id>/`: `results.json` (the run, one row per banner with its scores), `report.html` and every
+banner's HTML and screenshot. The report is drawn from `results.json` alone and redrawn as banners come in; open it
+straight from disk. `npm run report runs/<id>` redraws it, and `npm run serve` serves `runs/` on port 4173 for viewing
+from another machine.
 
-## Use
+The report has a summary of every model's pass rate per check, then each ad with its banners side by side: the
+checks as chips (hover for the measurement), what failed, and the judge's verdict on every rule.
 
-```bash
-# Generate 15 cases x 3 samples with each prompt, render and check them
-node src/cli.ts run --name baseline --prompt prompts/baseline.md
-node src/cli.ts run --name designer --prompt prompts/designer.md
+Models run through the Claude Code and Codex CLIs, on the subscriptions they are signed in to. If `claude` on your PATH
+is not the one you use (a shell alias, say), set `CLAUDE_BIN`; `CODEX_BIN` likewise. Chrome is found in the usual
+places, or set `CHROME_PATH`.
 
-# Is the eval's noise floor where it should be? (A/A: sample 0 vs 1 of the same run)
-node src/cli.ts compare --a runs/designer --b runs/designer
+## Checks
 
-# Does the judge catch known defects? (--no-judge for checks only, free)
-node src/cli.ts calibrate --run runs/designer
+Deterministic, measured from the rendered banner:
 
-# The actual question: is designer better than baseline?
-node src/cli.ts compare --a runs/baseline --b runs/designer
-```
+| Check | Fails when |
+|---|---|
+| `brand-colours` | under 85% of area or text in the palette (tints and shades count), or under 80% of the colour |
+| `brand-fonts` | under 85% of text in a kit font that loaded |
+| `brand-logo` | the kit logo is missing or did not load |
+| `fits` | text reaches past the canvas, or is cut off by its box |
+| `text-overlap` | two pieces of text overlap |
+| `type-scale` | more than 4 font sizes |
+| `min-text-size` | text under 20px |
 
-Every command writes an HTML report under `runs/` with screenshots side by side, failed checks and the judge's
-reasoning. `run` resumes: designs already generated are kept.
+Judged (`brand-rules`): a model looks at the screenshot and decides, for every kit rule (visual rules, graphic devices,
+layouts, art direction, voice), whether the banner follows it, breaks it, or does not use it, saying what it saw.
+Passes when 80% of the rules it could decide are followed. `judge` in `evals.yaml` picks the judge
+(`JUDGE_MODEL` overrides it).
 
-Offline smoke test with the hand-made designs in `fixtures/goldens`:
+The thresholds are first guesses, to be set from where good and bad banners separate.
 
-```bash
-node src/cli.ts import --name goldens --dir fixtures/goldens
-node src/cli.ts calibrate --run runs/goldens --no-judge
-```
+`claude-opus-5-5 (name only)` is the baseline: the brand's name, logo and photos without the kit. A check is only
+worth keeping if it scores the baseline lower than the models given the kit.
 
-On those three designs the checks catch clipped headlines, low contrast and most broken images, and none of
-misalignment, spacing chaos, font soup or cramped padding. That gap is the judge's job, and `calibrate` without
-`--no-judge` measures whether it does it.
+## Layout
 
-## Cost (rough)
+| Path | What it is |
+|---|---|
+| `evals.yaml` | the models, the ads (brand kit, message, call to action), tries and concurrency |
+| `prompts/designer.md` | the designer's system prompt |
+| `kits/zoom/` | Zoom's brand kit, from its public guidelines; its logo and photos come from `fetch-assets.sh` |
+| `kits/doop/` | Doop's brand kit, from the Doop repo's tokens, logo, home wave and README screenshots |
+| `src/run.ts` | runs every model × ad × try, checks each banner, writes the results and the report |
+| `src/banner.ts` | asks a model for the banner, renders it, screenshots and measures it |
+| `src/checks.ts` | the deterministic checks and the judge |
+| `src/results.ts` | the results format: a run of rows, one per banner, with their scores |
+| `src/report.ts` | the HTML report |
+| `src/serve.ts` | serves `runs/` for viewing on another machine |
+| `src/render.ts` | Chrome, with the kit's files served locally |
+| `src/measure.ts` | what the deterministic checks read off the page |
+| `src/kit.ts` | loads a kit; the kit text the designer reads and the rules the judge holds it to |
+| `src/models.ts` | runs a model through the Claude Code or Codex CLI |
 
-A run of 15 cases x 3 samples on Claude Opus 5.5 at high effort is in the tens of dollars, mostly output tokens; judging a
-comparison (45 pairs, two orders each) is a few dollars more. Use `--cases` and `--samples` to try it small first.
+## Adding a brand
 
-## Known limits
-
-- Photos are random seeded placeholders (picsum.photos); the judge is told to ignore their subject.
-- Screenshots of long pages are cut at 3600px (desktop) and 2800px (mobile).
-- The checks' thresholds (10 font sizes, 14 colours) are untuned guesses.
-- No human ratings yet, so the judge's agreement with designers is unmeasured. Next steps: a small human-vote set,
-  bias probes, a Doop generator adapter, a CI subset for prompt changes.
+Make `kits/<brand>/kit.yaml` (name, palette, fonts, logos, rules, then optionally graphic devices, layout types,
+imagery with an image library, and voice; `src/kit.ts` has the schema) with its files in `kits/<brand>/assets/`, and
+add ads to `evals.yaml` with `kit: kits/<brand>`.

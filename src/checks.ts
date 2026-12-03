@@ -1,180 +1,86 @@
-import { createRequire } from 'node:module'
-import { BRAND_THRESHOLDS, type BrandMetrics } from './brand.ts'
-import type { OpenedDesign } from './render.ts'
-import type { CheckResult, EvalCase, Viewport } from './types.ts'
+import { z } from 'zod'
+import { SIZE } from './banner.ts'
+import { type Kit, kitRules, kitText } from './kit.ts'
+import type { Measured } from './measure.ts'
+import { complete } from './models.ts'
 
-const require = createRequire(import.meta.url)
-const AXE_PATH = require.resolve('axe-core/axe.min.js')
+/** The checks: deterministic ones read the measurements, the judge reads the screenshot against the kit's rules. */
 
-/** Rough ceilings: past these a single screen reads as inconsistent. Tune them against human ratings. */
-const MAX_FONT_SIZES = 10
-const MAX_COLORS = 14
-
-interface PageMetrics {
-  scrollWidth: number
-  scrollHeight: number
-  missingText: string[]
-  leakedBrands: string[]
-  brokenImages: string[]
-  clipped: string[]
-  offCanvas: string[]
-  fontSizes: string[]
-  fontFamilies: string[]
-  colors: string[]
+export interface Score {
+  check: string
+  pass: boolean
+  /** 0-1. */
+  score: number
+  reason: string
+  /** The judge's verdict on each rule. */
+  verdicts?: Verdict[]
 }
 
-/** The deterministic layer: cheap, objective, and the first line against outright breakage. */
-export async function runChecks(opened: OpenedDesign, viewport: Viewport, evalCase: EvalCase): Promise<CheckResult[]> {
-  const { page } = opened
-  const metrics: PageMetrics = await page.evaluate(
-    (required: string[], foreign: string[], fixed: boolean) => {
-      const norm = (s: string) => s.replace(/\s+/g, ' ').trim().toLowerCase()
-      const describe = (el: Element) => {
-        const text = (el.textContent ?? '').replace(/\s+/g, ' ').trim().slice(0, 50)
-        return `<${el.tagName.toLowerCase()}> "${text}"`
-      }
-      const visible = (el: Element) => {
-        const rect = el.getBoundingClientRect()
-        const style = getComputedStyle(el)
-        return rect.width > 0 && rect.height > 0 && style.visibility !== 'hidden' && Number(style.opacity) > 0
-      }
-      const vw = window.innerWidth
-      const vh = window.innerHeight
-      const body = document.body
-      const pageText = norm(body?.innerText ?? '')
-      const all = body ? [...body.querySelectorAll('*')] : []
-      const textEls = all.filter(
-        (el) => [...el.childNodes].some((n) => n.nodeType === Node.TEXT_NODE && (n.textContent ?? '').trim()) && visible(el),
-      )
-      const clipped = textEls.filter((el) => {
-        const style = getComputedStyle(el)
-        const clips = /hidden|clip/.test(style.overflowX + style.overflowY) || style.textOverflow === 'ellipsis'
-        return clips && (el.scrollWidth > el.clientWidth + 1 || el.scrollHeight > el.clientHeight + 1)
-      })
-      const offCanvas = textEls.filter((el) => {
-        const rect = el.getBoundingClientRect()
-        return rect.right > vw + 1 || rect.left < -1 || (fixed && (rect.bottom > vh + 1 || rect.top < -1))
-      })
-      const colors = new Set<string>()
-      for (const el of all) {
-        if (!visible(el)) continue
-        const style = getComputedStyle(el)
-        if (textEls.includes(el)) colors.add(style.color)
-        const bg = style.backgroundColor
-        if (bg !== 'rgba(0, 0, 0, 0)' && bg !== 'transparent') colors.add(bg)
-      }
-      return {
-        scrollWidth: document.documentElement.scrollWidth,
-        scrollHeight: document.documentElement.scrollHeight,
-        missingText: required.filter((r) => !pageText.includes(norm(r))),
-        leakedBrands: foreign.filter((b) => new RegExp(`\\b${b.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`, 'i').test(document.documentElement.outerHTML)),
-        brokenImages: [...document.images]
-          .filter((img) => img.complete && img.naturalWidth === 0 && img.getBoundingClientRect().width > 0)
-          .map((img) => img.currentSrc || img.src),
-        clipped: clipped.map(describe),
-        offCanvas: offCanvas.map(describe),
-        fontSizes: [...new Set(textEls.map((el) => getComputedStyle(el).fontSize))],
-        fontFamilies: [...new Set(textEls.map((el) => (getComputedStyle(el).fontFamily.split(',')[0] ?? '').trim()))],
-        colors: [...colors],
-      }
-    },
-    evalCase.requiredText,
-    evalCase.foreignBrands,
-    viewport.fixed,
-  )
+export interface Verdict {
+  rule: string
+  verdict: 'follows' | 'breaks' | 'not-applicable' | 'unclear'
+  evidence: string
+}
 
-  await page.addScriptTag({ path: AXE_PATH })
-  const contrast: string[] = await page.evaluate(async () => {
-    // axe-core is injected above; it has no types on window.
-    const axe = (window as unknown as { axe: { run: (ctx: Document, opts: object) => Promise<AxeResults> } }).axe
-    interface AxeResults {
-      violations: { nodes: { target: string[]; failureSummary?: string }[] }[]
-    }
-    const results = await axe.run(document, {
-      runOnly: { type: 'rule', values: ['color-contrast'] },
-      resultTypes: ['violations'],
-    })
-    return results.violations.flatMap((v) => v.nodes.map((n) => n.target.join(' ')))
+const pct = (v: number) => `${Math.round(v * 100)}%`
+const few = (items: string[]) => items.slice(0, 3).join('; ') + (items.length > 3 ? `; +${items.length - 3} more` : '')
+
+/** Pass marks: first guesses, to be set from where good and bad banners separate. */
+const PALETTE = 0.85
+const COLOUR = 0.8
+const TYPE = 0.85
+const MAX_FONT_SIZES = 4
+/** Readable in a phone feed: about 20px on a 1080px canvas. */
+const MIN_TEXT = Math.round(Math.min(SIZE.width, SIZE.height) / 54)
+const RULES = 0.8
+
+const CHECKS: Record<string, (m: Measured) => [pass: boolean, reason: string]> = {
+  'brand-colours': (m) => [
+    m.fill >= PALETTE && m.ink >= PALETTE && m.colour >= COLOUR,
+    `${pct(m.fill)} of area, ${pct(m.ink)} of text, ${pct(m.colour)} of colour in the palette${m.offPalette.length ? `; off: ${m.offPalette.join(', ')}` : ''}`,
+  ],
+  'brand-fonts': (m) => [m.type >= TYPE, `${pct(m.type)} of text in a loaded kit font${m.offFonts.length ? `; also ${m.offFonts.join(', ')}` : ''}`],
+  'brand-logo': (m) => [m.logo.present && m.logo.loaded, !m.logo.present ? 'kit logo not used' : !m.logo.loaded ? 'logo did not load' : 'kit logo shown'],
+  fits: (m) => [
+    !m.outside.length && !m.clipped.length,
+    [m.outside.length ? `text past the canvas: ${few(m.outside)}` : '', m.clipped.length ? `clipped text: ${few(m.clipped)}` : ''].filter(Boolean).join(' | ') || 'all text on the canvas',
+  ],
+  'text-overlap': (m) => [!m.overlaps.length, m.overlaps.length ? `overlapping: ${few(m.overlaps)}` : 'no text overlaps'],
+  'type-scale': (m) => [m.fontSizes.length <= MAX_FONT_SIZES, `${m.fontSizes.length} font sizes (${m.fontSizes.join(', ')}px); at most ${MAX_FONT_SIZES}`],
+  'min-text-size': (m) => [(m.fontSizes[0] ?? MIN_TEXT) >= MIN_TEXT, `smallest text ${m.fontSizes[0] ?? '-'}px; at least ${MIN_TEXT}px`],
+}
+
+/** Every check's name, the judge's last. */
+export const CHECK_NAMES = [...Object.keys(CHECKS), 'brand-rules']
+
+export function deterministicChecks(measured: Measured): Score[] {
+  return Object.entries(CHECKS).map(([check, run]) => {
+    const [pass, reason] = run(measured)
+    return { check, pass, score: pass ? 1 : 0, reason }
   })
-
-  const at = (check: string) => `${viewport.name}:${check}`
-  const list = (items: string[], max = 4) =>
-    items.slice(0, max).join('; ') + (items.length > max ? `; +${items.length - max} more` : '')
-  const overflowX = metrics.scrollWidth > viewport.width + 1
-  const overflowY = viewport.fixed && metrics.scrollHeight > viewport.height + 1
-
-  return [
-    {
-      id: at('renders'),
-      pass: opened.pageErrors.length === 0 && metrics.brokenImages.length === 0,
-      detail:
-        [
-          opened.pageErrors.length ? `script errors: ${list(opened.pageErrors)}` : '',
-          metrics.brokenImages.length ? `broken images: ${list(metrics.brokenImages)}` : '',
-          opened.failedRequests.length ? `failed requests: ${list(opened.failedRequests)}` : '',
-        ]
-          .filter(Boolean)
-          .join(' | ') || 'ok',
-    },
-    {
-      id: at('no-overflow'),
-      pass: !overflowX && !overflowY && metrics.offCanvas.length === 0,
-      detail:
-        [
-          overflowX ? `document ${metrics.scrollWidth}px wide in a ${viewport.width}px viewport` : '',
-          overflowY ? `content ${metrics.scrollHeight}px tall on a ${viewport.height}px canvas` : '',
-          metrics.offCanvas.length ? `text off the canvas: ${list(metrics.offCanvas)}` : '',
-        ]
-          .filter(Boolean)
-          .join(' | ') || 'ok',
-    },
-    {
-      id: at('no-clipped-text'),
-      pass: metrics.clipped.length === 0,
-      detail: metrics.clipped.length ? list(metrics.clipped) : 'ok',
-    },
-    {
-      id: at('required-copy'),
-      pass: metrics.missingText.length === 0,
-      detail: metrics.missingText.length ? `missing: ${list(metrics.missingText.map((t) => `"${t}"`))}` : 'ok',
-    },
-    {
-      id: at('no-brand-leak'),
-      pass: metrics.leakedBrands.length === 0,
-      detail: metrics.leakedBrands.length ? `names another brief's brand: ${list(metrics.leakedBrands)}` : 'ok',
-    },
-    {
-      id: at('contrast'),
-      pass: contrast.length === 0,
-      detail: contrast.length ? `${contrast.length} text nodes below WCAG AA: ${list(contrast)}` : 'ok',
-    },
-    {
-      id: at('consistency'),
-      pass: metrics.fontSizes.length <= MAX_FONT_SIZES && metrics.colors.length <= MAX_COLORS,
-      detail: `${metrics.fontSizes.length} font sizes, ${metrics.fontFamilies.length} families (${metrics.fontFamilies.join(', ')}), ${metrics.colors.length} colours`,
-    },
-  ]
 }
 
-/** The on-brand checks, from a design's brand metrics at one viewport. */
-export function brandChecks(viewport: Viewport, m: BrandMetrics): CheckResult[] {
-  const at = (check: string) => `${viewport.name}:${check}`
-  const pct = (v: number) => `${Math.round(v * 100)}%`
-  return [
-    {
-      id: at('palette'),
-      pass: m.fill >= BRAND_THRESHOLDS.palette && m.ink >= BRAND_THRESHOLDS.palette && m.colour >= BRAND_THRESHOLDS.colour,
-      detail: `${pct(m.fill)} of painted area, ${pct(m.ink)} of text and ${pct(m.colour)} of colour in the palette${m.offPalette.length ? `; off-palette: ${m.offPalette.join(', ')}` : ''}`,
-    },
-    {
-      id: at('type'),
-      pass: m.type >= BRAND_THRESHOLDS.type,
-      detail: `${pct(m.type)} of text in a loaded brand font${m.offFonts.length ? `; also ${m.offFonts.slice(0, 4).join(', ')}` : ''}`,
-    },
-    {
-      id: at('logo'),
-      pass: m.logo.present && m.logo.loaded && m.logo.aboveFold,
-      detail: !m.logo.present ? 'brand logo not used' : !m.logo.loaded ? 'logo did not load' : !m.logo.aboveFold ? 'logo not visible in the first screen' : 'ok',
-    },
-  ]
+const VerdictSchema = z.object({ evidence: z.string(), verdict: z.enum(['follows', 'breaks', 'not-applicable', 'unclear']) })
+
+/**
+ * The judge: every kit rule (visual rules, devices, layouts, imagery, voice) read off the screenshot as follows,
+ * breaks or not applicable. The score is the share followed of the rules it could decide.
+ */
+export async function judge(model: string, kit: Kit, shot: string): Promise<Score> {
+  const rules = kitRules(kit)
+  const schema = z.object(Object.fromEntries(rules.map((_, i) => [`rule_${i + 1}`, VerdictSchema])))
+  const reply = await complete(model, {
+    system:
+      'You audit a design against a brand kit. For each numbered rule, decide from the screenshot whether the design follows or breaks it, citing what you see. A rule about a device or layout applies only if the design uses it; otherwise it is "not-applicable". "unclear" only when the screenshot cannot show it.',
+    prompt: `Brand kit:\n${kitText(kit, 'full')}\n\nRules:\n${rules.map((r, i) => `rule_${i + 1}: ${r}`).join('\n')}`,
+    images: [shot],
+    schema,
+    effort: 'medium',
+  })
+  const parsed = reply.parsed as Record<string, z.infer<typeof VerdictSchema>> | null
+  const verdicts: Verdict[] = rules.map((rule, i) => ({ rule, ...(parsed?.[`rule_${i + 1}`] ?? { verdict: 'unclear', evidence: 'no answer' }) }))
+  const decided = verdicts.filter((v) => v.verdict === 'follows' || v.verdict === 'breaks')
+  const score = decided.length ? decided.filter((v) => v.verdict === 'follows').length / decided.length : 0
+  const broken = verdicts.filter((v) => v.verdict === 'breaks').length
+  return { check: 'brand-rules', pass: score >= RULES, score, reason: `${pct(score)} of ${decided.length} decided rules followed${broken ? `; ${broken} broken` : ''}`, verdicts }
 }
