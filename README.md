@@ -1,18 +1,27 @@
 # design-evals
 
-A minimal design eval. Models make a 1080×1080 Zoom social ad from Zoom's brand kit, and every banner is checked: by
-code where a rule can be measured, by a judge where it cannot. Runs on [promptfoo](https://promptfoo.dev).
+A minimal design eval. Models make 1080×1080 social ads from a brand kit (Zoom and Doop so far), and every banner is
+checked: by code where a rule can be measured, by a judge where it cannot. The results land in a report you can open in
+a browser.
 
 ```bash
 bun install
 ./kits/zoom/fetch-assets.sh   # once: Zoom's logo and photos (not committed)
-npm run eval                  # 4 models × 3 messages × 2 tries
-npm run view                  # every banner with its checks
+npm run eval                  # 4 models × 6 ads (3 per brand) × 2 tries
+npm run eval -- --only doop --only opus --repeat 1   # fewer: banners whose model or ad matches every --only
 ```
+
+Each run writes `runs/<id>/`: `results.json` (the run, one row per banner with its scores), `report.html` and every
+banner's HTML and screenshot. The report is drawn from `results.json` alone and redrawn as banners come in; open it
+straight from disk. `npm run report runs/<id>` redraws it, and `npm run serve` serves `runs/` on port 4173 for viewing
+from another machine.
+
+The report has a summary of every model's pass rate per check, then each ad with its banners side by side: the
+checks as chips (hover for the measurement), what failed, and the judge's verdict on every rule.
 
 Models run through the Claude Code and Codex CLIs, on the subscriptions they are signed in to. If `claude` on your PATH
 is not the one you use (a shell alias, say), set `CLAUDE_BIN`; `CODEX_BIN` likewise. Chrome is found in the usual
-places, or set `CHROME_PATH`. Banners are saved in `runs/`.
+places, or set `CHROME_PATH`.
 
 ## Checks
 
@@ -28,10 +37,10 @@ Deterministic, measured from the rendered banner:
 | `type-scale` | more than 4 font sizes |
 | `min-text-size` | text under 20px |
 
-Judged (`brand-rules`): a model looks at the screenshot and decides, for every kit rule (visual rules, the Reveal,
+Judged (`brand-rules`): a model looks at the screenshot and decides, for every kit rule (visual rules, graphic devices,
 layouts, art direction, voice), whether the banner follows it, breaks it, or does not use it, saying what it saw.
-Passes when 80% of the rules it could decide are followed. `JUDGE_MODEL` picks the judge (default
-`claude:claude-opus-5-5`).
+Passes when 80% of the rules it could decide are followed. `judge` in `evals.yaml` picks the judge
+(`JUDGE_MODEL` overrides it).
 
 The thresholds are first guesses, to be set from where good and bad banners separate.
 
@@ -42,12 +51,23 @@ worth keeping if it scores the baseline lower than the models given the kit.
 
 | Path | What it is |
 |---|---|
-| `eval.yaml` | the models, the three ad messages, the checks every banner gets |
+| `evals.yaml` | the models, the ads (brand kit, message, call to action), tries and concurrency |
 | `prompts/designer.md` | the designer's system prompt |
-| `kits/zoom/` | Zoom's brand kit, from its public guidelines, and its assets |
-| `src/provider.ts` | asks a model for the banner, renders it, measures it |
+| `kits/zoom/` | Zoom's brand kit, from its public guidelines; its logo and photos come from `fetch-assets.sh` |
+| `kits/doop/` | Doop's brand kit, from the Doop repo's tokens, logo, home wave and README screenshots |
+| `src/run.ts` | runs every model × ad × try, checks each banner, writes the results and the report |
+| `src/banner.ts` | asks a model for the banner, renders it, screenshots and measures it |
+| `src/checks.ts` | the deterministic checks and the judge |
+| `src/results.ts` | the results format: a run of rows, one per banner, with their scores |
+| `src/report.ts` | the HTML report |
+| `src/serve.ts` | serves `runs/` for viewing on another machine |
 | `src/render.ts` | Chrome, with the kit's files served locally |
 | `src/measure.ts` | what the deterministic checks read off the page |
-| `src/assertions.ts` | the checks and the judge |
 | `src/kit.ts` | loads a kit; the kit text the designer reads and the rules the judge holds it to |
 | `src/models.ts` | runs a model through the Claude Code or Codex CLI |
+
+## Adding a brand
+
+Make `kits/<brand>/kit.yaml` (name, palette, fonts, logos, rules, then optionally graphic devices, layout types,
+imagery with an image library, and voice; `src/kit.ts` has the schema) with its files in `kits/<brand>/assets/`, and
+add ads to `evals.yaml` with `kit: kits/<brand>`.

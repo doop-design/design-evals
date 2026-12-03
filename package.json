@@ -3,13 +3,14 @@
   "version": "0.0.1",
   "private": true,
   "type": "module",
-  "description": "A minimal design eval: on-brand Zoom banners, checked by code and a judge, run with promptfoo",
+  "description": "A minimal design eval: on-brand banners from a brand kit, checked by code and a judge",
   "engines": {
     "node": ">=24"
   },
   "scripts": {
-    "eval": "promptfoo eval -c eval.yaml --repeat 2 -j 4 --no-cache",
-    "view": "promptfoo view",
+    "eval": "node src/run.ts",
+    "report": "node src/report.ts",
+    "serve": "node src/serve.ts",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
@@ -19,7 +20,6 @@
   },
   "devDependencies": {
     "@types/node": "^26.6.11",
-    "promptfoo": "^0.127.0",
     "typescript": "^7.0.2"
   }
 }

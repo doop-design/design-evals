@@ -1,0 +1,101 @@
+# Doop's brand, assembled from the product itself (github.com/doop-design/doop): the design tokens and type in
+# .context/DESIGN.md and src/styles.css, the Disc-D in src/components/Logo.tsx, the wave from the home hero, the
+# cursor colours in shared/types.ts, and the README's product shots as the image library.
+name: Doop
+about: "Doop is the open-source multiplayer design canvas for people and AI agents. Designs are real HTML; Claude Code, Codex, Cursor or any MCP agent designs on the same canvas as you, live."
+palette:
+  - { name: Paper, hex: '#FDFDFD', use: "the page ground" }
+  - { name: Surface, hex: '#FFFFFF', use: "cards, windows and panels" }
+  - { name: Canvas, hex: '#F5F5F5', use: "the design canvas behind frames; filled wells" }
+  - { name: Dot, hex: '#EBEBEB', use: "the dot grid on the canvas ground" }
+  - { name: Line, hex: '#DCDCDC', use: "hairlines and dividers" }
+  - { name: Ink, hex: '#111111', use: "text, the primary (black) button and the logo tile" }
+  - { name: Ink Soft, hex: '#5F5E5B', use: "secondary text" }
+  - { name: Ink Faint, hex: '#9C9B99', use: "quiet text, and the second half of a two-tone headline" }
+  - { name: Brand, hex: '#0177D3', use: "the one accent: selection, focus and the live signal; never a large fill" }
+  - { name: Cursor Blue, hex: '#2743EE', use: "a person's or agent's cursor and name flag; the first presence colour" }
+  - { name: Cursor Green, hex: '#0E9F6E', use: "presence colour" }
+  - { name: Cursor Violet, hex: '#8B5CF6', use: "presence colour" }
+  - { name: Cursor Teal, hex: '#0E8A8A', use: "presence colour" }
+  - { name: Cursor Magenta, hex: '#D62A7E', use: "presence colour" }
+  - { name: Doop Agent, hex: '#E8432E', use: "the Doop Agent's own colour (its cursor, its 'designing' badge)" }
+  - { name: Wave Pink, hex: '#FF3EA5', use: "the wave only" }
+  - { name: Wave Orange, hex: '#FF6A00', use: "the wave only" }
+  - { name: Wave Yellow, hex: '#FFD400', use: "the wave only" }
+  - { name: Wave Cream, hex: '#FFFDF2', use: "the wave only" }
+  - { name: Wave Sky, hex: '#8EC9FF', use: "the wave only" }
+  - { name: Wave Blue, hex: '#0644E8', use: "the wave only" }
+fonts:
+  - { family: Inter, weights: '400, 500, 600, 800', use: "everything: headlines, body, buttons; 800 only for the 'Doop' wordmark" }
+  - { family: Hanken Grotesk, weights: '300', use: "the light display voice of the home greeting ('Ask me what to design'); one line at most" }
+  - { family: Geist Mono, weights: '400', use: "values only: commands, ids, sizes, key caps (`bun run dev`, `MCP built in`)" }
+logos: [logo.svg, mark.svg, mark-white.svg]
+logo: >-
+  The Disc-D: a half-disc with a dot resting under its stem, the frame and the cursor beside it. logo.svg is the mark
+  on its black rounded tile; the wordmark is that tile followed by "Doop" in Inter 800, the tile as tall as the
+  letters. mark.svg (black) and mark-white.svg are the bare glyph, for small inline use. Never recolour the tile,
+  outline it or add effects.
+rules:
+  - "White and quiet: a near-white ground, black ink, greys, and one accent blue. No warm cream, no dark mode for marketing, no colour washes behind text."
+  - "Colour comes from three places only: the brand blue as a signal, the presence colours on cursors and name flags, and the wave. Nothing else is coloured."
+  - "The primary button is black (Ink) with white text, not blue. One primary per layout."
+  - "Headlines are Inter at 400 or 500, sentence case, tight tracking; a headline may continue in Ink Faint after its first sentence. No bold or black weights except the wordmark, no all-caps."
+  - "No borders on controls and cards: a 1px soft ring and a soft drop shadow draw edges. Corners are rounded (8px controls, 12px cards, 14px windows and panels)."
+  - "Icons are Lucide line icons at a thin stroke; no filled or emoji icons."
+devices:
+  - name: The Wave
+    file: wave.svg
+    description: >-
+      A row of tall vertical bars in a gradient from pink through orange, yellow and cream to sky and blue, blurred so
+      the bars melt into a glow that fades out toward the top. It is the brand's one colourful moment.
+    rules:
+      - "It glows from the bottom edge of the layout or from behind one focal element (a window, the prompt box); it never fills the whole background."
+      - "It is blurred and soft-edged, never sharp bars or a hard gradient band."
+      - "Text never sits on the wave; it stays on white or paper."
+  - name: Live cursors
+    description: >-
+      Multiplayer cursors: an arrow pointer with a rounded name flag in that person's or agent's presence colour
+      (white text), sitting on or near a design as if someone is editing it right now. A "designing…" badge in the
+      agent's colour marks the frame it works on.
+    rules:
+      - "Each cursor has its own presence colour and a real name or agent name (Claude Code, ChatGPT, a first name)."
+      - "One to three cursors per layout, placed on the work, not in empty space."
+  - name: Dot grid
+    description: "The canvas ground: Canvas grey or Paper with small Dot-grey dots every 16-24px, the surface designs float on."
+    rules:
+      - "The dot grid is a ground for floating windows and frames, never under body text."
+layouts:
+  - name: Window on canvas
+    use: "showing the product: a rounded white app window or frame floating on the dot grid, with the wave glowing at its bottom edge"
+    rules:
+      - "The window sits in front of the wave with a soft float shadow and is cropped by the canvas edge where it runs off, not shrunk to fit."
+  - name: Statement and product
+    use: "a headline and wordmark on one side, a product shot or window on the other, as in the README banner"
+    rules:
+      - "The headline side stays on plain paper; the product side holds the shot and the cursors."
+  - name: Centred prompt
+    use: "the home page's form: the bare mark, one light line of display type, and a prompt box over the wave"
+    rules:
+      - "Everything is centred on one axis, with the wave under the prompt box."
+imagery:
+  direction: >-
+    The product itself, never stock photography: real Doop canvases with frames, layers, live cursors and agents at
+    work, framed as app windows on the dotted canvas with the wave glowing below.
+  rules:
+    - "No stock photos of people, offices or devices; show the canvas."
+    - "Product shots are shown large and cropped by the layout edge rather than scaled down to a thumbnail."
+    - "At most one product shot per ad."
+  library:
+    - { file: canvas.jpg, onBrand: true, description: "a Doop canvas with three travel-app frames (landing hero, mobile itinerary, booking card), the layers panel and two collaborators' cursors" }
+    - { file: claude-code.jpg, onBrand: true, description: "Claude Code designing a pricing section on a canvas, its 'designing' badge on the frame and its tasks in the Agents panel" }
+    - { file: agent-live.jpg, onBrand: true, description: "the Doop Agent sketching a welcome frame live, with its status in the top bar and the Agents panel" }
+    - { file: home.jpg, onBrand: true, description: "Doop's home: the Disc-D, 'Ask me what to design, Kai', the prompt box over the wave, and recent canvases" }
+    - { file: connect-ai.jpg, onBrand: true, description: "the 'Choose your agent' dialog: Claude Code, Claude, ChatGPT, Codex, Cursor or any MCP client" }
+    - { file: share-modal.jpg, onBrand: true, description: "the share dialog over a canvas: invite people, link sharing, the community gallery" }
+voice:
+  tone: "Plain, direct and a little dry: a tool that says what it does. Confident about agents without hype."
+  rules:
+    - "Short, plain sentences in sentence case; say what it does, not how it feels."
+    - "No hype words (revolutionary, supercharge, unleash, seamless, magic) and no exclamation marks."
+    - "Name the real things: Claude Code, Codex, Cursor, MCP, HTML, open source."
+    - "Speak to people and their agents working together, not AI replacing designers."
