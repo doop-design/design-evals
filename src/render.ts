@@ -51,11 +51,16 @@ export async function openPage(html: string, size: { width: number; height: numb
   } catch {
     // A request that never settles still leaves a page to check; the checks see what is missing.
   }
-  // promptfoo's TypeScript loader wraps functions in __name(), which the page does not define.
-  await page.evaluate('globalThis.__name ??= (f) => f')
   await page.evaluate(async () => {
     await Promise.race([document.fonts.ready, new Promise((resolve) => setTimeout(resolve, 5000))])
     await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))
   })
   return page
+}
+
+/** Closes the shared browser, so the process can exit. */
+export async function closeBrowser(): Promise<void> {
+  const open = browser
+  browser = undefined
+  await (await open)?.close()
 }
