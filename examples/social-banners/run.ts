@@ -5,9 +5,10 @@ import { parseArgs } from 'node:util'
 import { parse } from 'yaml'
 import { z } from 'zod'
 import { type KitMode, makeBanner } from './banner.ts'
-import { CHECK_NAMES, deterministicChecks, judge } from './checks.ts'
-import { kitAt } from './kit.ts'
-import { closeBrowser } from './render.ts'
+import { evaluate } from '../../src/evaluate.ts'
+import { CHECK_NAMES } from '../../src/checks.ts'
+import { kitAt } from '../../src/kit.ts'
+import { closeBrowser } from '../../src/render.ts'
 import { markdownSummary, writeReport } from './report.ts'
 import { gate, passRate, type Row, type Run } from './results.ts'
 
@@ -15,7 +16,7 @@ import { gate, passRate, type Row, type Run } from './results.ts'
  * Runs the eval: every model makes every ad `repeat` times, each banner is checked, and the results and the report
  * are written to `runs/<id>/` as they come in.
  *
- *   node src/run.ts [--only <text>]... [--repeat <n>]
+ *   bun run example [--only <text>]... [--repeat <n>]
  *
  * `--only` keeps the banners whose model label or ad key contains the text (several must all match). Exits 1 when
  * the gate in `evals.yaml` fails.
@@ -31,7 +32,7 @@ const Config = z.object({
 })
 
 const { values: args } = parseArgs({ options: { only: { type: 'string', multiple: true }, repeat: { type: 'string' } } })
-const config = Config.parse(parse(readFileSync('evals.yaml', 'utf8')))
+const config = Config.parse(parse(readFileSync(new URL('./evals.yaml', import.meta.url), 'utf8')))
 const repeat = args.repeat ? Number(args.repeat) : config.repeat
 const judgeModel = process.env.JUDGE_MODEL ?? config.judge
 
@@ -71,8 +72,7 @@ async function make(job: (typeof jobs)[number]): Promise<Row> {
     const banner = await makeBanner(job.model.model, job.model.kit, kit, job.ad, join(dir, slug(job.ad.key), `${slug(job.label)}-${job.try}`))
     row.png = relative(dir, banner.pngPath)
     row.html = relative(dir, banner.htmlPath)
-    row.scores = deterministicChecks(banner.measured)
-    row.scores.push(await judge(judgeModel, kit, banner.pngPath).catch((error: unknown) => ({ check: 'brand-rules', pass: false, score: 0, reason: `judge failed: ${message(error)}` })))
+    row.scores = await evaluate(banner.design, banner.caseFile, banner.pngPath, judgeModel)
   } catch (error) {
     row.error = message(error)
   }

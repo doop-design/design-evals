@@ -42,7 +42,7 @@ const url = (file: string) => `https://${ASSET_HOST}/${file}`
 
 const loaded = new Map<string, Kit>()
 
-/** The kit in `dir` (`kits/zoom`), loaded once. */
+/** The kit in `dir` (`brand-kits/zoom`), loaded once. */
 export function kitAt(dir: string): Kit {
   let kit = loaded.get(dir)
   if (!kit) loaded.set(dir, (kit = loadKit(dir)))
@@ -54,10 +54,7 @@ function loadKit(dir: string): Kit {
   const assetDir = join(dir, 'assets')
   const files = [...kit.logos, ...kit.devices.flatMap((d) => (d.file ? [d.file] : [])), ...(kit.imagery?.library.map((i) => i.file) ?? [])]
   const missing = files.filter((f) => !existsSync(join(assetDir, f)))
-  if (missing.length) {
-    const fetcher = join(dir, 'fetch-assets.sh')
-    throw new Error(`${dir} is missing ${missing.join(', ')}${existsSync(fetcher) ? `: run ${fetcher}` : ''}`)
-  }
+  if (missing.length) throw new Error(`${assetDir} is missing ${missing.join(', ')}`)
   return { ...kit, assetDir, logoUrls: kit.logos.map(url) }
 }
 

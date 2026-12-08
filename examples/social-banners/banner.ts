@@ -1,17 +1,17 @@
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
-import { join } from 'node:path'
-import { type Kit, kitText } from './kit.ts'
-import { type Measured, measure } from './measure.ts'
-import { complete } from './models.ts'
-import { openPage } from './render.ts'
+import { join, relative, resolve } from 'node:path'
+import { stringify } from 'yaml'
+import { type Kit, kitText } from '../../src/kit.ts'
+import type { DesignCase } from '../../src/evaluate.ts'
+import { complete } from '../../src/models.ts'
 
-/** Makes one banner: asks the model for HTML, renders it in Chrome, screenshots and measures it. */
+/** Generates one banner and writes the case file used to evaluate it. */
 
 export const SIZE = { width: 1080, height: 1080 }
-const SYSTEM = (await readFile('prompts/designer.md', 'utf8')).trim()
+const SYSTEM = (await readFile(new URL('./designer.md', import.meta.url), 'utf8')).trim()
 
 export interface Ad {
-  /** The kit's folder, such as `kits/doop`. */
+  /** The kit's folder, such as `brand-kits/doop`. */
   kit: string
   id: string
   message: string
@@ -22,11 +22,11 @@ export interface Ad {
 export type KitMode = 'full' | 'name-only'
 
 export interface Banner {
-  html: string
+  design: DesignCase
+  caseFile: string
   /** Paths of the saved files. */
   htmlPath: string
   pngPath: string
-  measured: Measured
 }
 
 function brief(kit: Kit, mode: KitMode, ad: Ad): string {
@@ -51,18 +51,22 @@ function extractHtml(text: string): string | null {
 
 /** Makes the banner into `dir`. Throws when the model gives no HTML. */
 export async function makeBanner(model: string, mode: KitMode, kit: Kit, ad: Ad, dir: string): Promise<Banner> {
-  const reply = await complete(model, { system: SYSTEM, prompt: brief(kit, mode, ad), effort: 'high' })
+  const prompt = brief(kit, mode, ad)
+  const reply = await complete(model, { system: SYSTEM, prompt, effort: 'high' })
   const html = extractHtml(reply.text)
   if (!html) throw new Error('no HTML in the reply')
   await mkdir(dir, { recursive: true })
   const htmlPath = join(dir, 'banner.html')
   const pngPath = join(dir, 'banner.png')
   await writeFile(htmlPath, html)
-  const page = await openPage(html, SIZE, kit.assetDir)
-  try {
-    await page.screenshot({ path: pngPath, clip: { x: 0, y: 0, ...SIZE } })
-    return { html, htmlPath, pngPath, measured: await measure(page, kit) }
-  } finally {
-    await page.close()
+  const caseFile = join(dir, 'case.yaml')
+  const design: DesignCase = {
+    html: 'banner.html',
+    prompt: `${SYSTEM}\n\n${prompt}`,
+    brandKit: relative(resolve(dir), resolve(ad.kit)),
+    viewport: SIZE,
+    typography: { maxSizes: 4, minSize: 20 },
   }
+  await writeFile(caseFile, stringify(design))
+  return { design, caseFile, htmlPath, pngPath }
 }

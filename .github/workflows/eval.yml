@@ -17,7 +17,7 @@ on:
         required: false
         default: ''
   pull_request:
-    paths: [evals.yaml, prompts/**, kits/**, src/**, package.json, bun.lock, .github/workflows/eval.yml]
+    paths: [examples/social-banners/**, brand-kits/**, src/**, package.json, bun.lock, .github/workflows/eval.yml]
   schedule:
     - cron: '0 3 * * *' # nightly, the whole set: catches a model getting worse
 
@@ -45,11 +45,10 @@ jobs:
       - uses: oven-sh/setup-bun@v2
       - run: bun install --frozen-lockfile
       - name: Install the model CLIs
-        run: npm install --global @anthropic-ai/claude-code @openai/codex
+        run: bun add --global --trust @anthropic-ai/claude-code @openai/codex
       - name: Sign Codex in
         if: env.OPENAI_API_KEY != ''
         run: printenv OPENAI_API_KEY | codex login --with-api-key
-      - run: ./kits/zoom/fetch-assets.sh
       - name: Run the eval
         env:
           ONLY: ${{ inputs.only }}
@@ -60,7 +59,7 @@ jobs:
           for word in $ONLY; do args+=(--only "$word"); done
           # A pull request runs every model and ad once; dispatch and the nightly run use evals.yaml's repeat.
           if [ -n "$REPEAT" ]; then args+=(--repeat "$REPEAT"); elif [ "$EVENT" = pull_request ]; then args+=(--repeat 1); fi
-          npm run eval -- "${args[@]}"
+          bun run example "${args[@]}"
       - name: Upload the report
         if: always()
         uses: actions/upload-artifact@v4

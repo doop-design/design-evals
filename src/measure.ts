@@ -1,18 +1,21 @@
 import type { Page } from 'puppeteer-core'
 import type { Kit } from './kit.ts'
 
-/** What the deterministic checks read off a rendered banner. */
-export interface Measured {
-  /** Share of painted area, of text, and of chromatic colour in the palette (or its tints and shades). */
+interface BrandMeasurement {
+  /** Share of painted area, of text, and of chromatic color in the palette (or its tints and shades). */
   fill: number
   ink: number
-  colour: number
-  /** The biggest off-palette colours. */
+  color: number
+  /** The biggest off-palette colors. */
   offPalette: string[]
   /** Share of text in a kit font that loaded, and the other families seen. */
   type: number
   offFonts: string[]
   logo: { present: boolean; loaded: boolean }
+}
+
+export interface Measured {
+  brand?: BrandMeasurement
   /** Text reaching past the canvas, text cut off by its box, and pairs of overlapping text. */
   outside: string[]
   clipped: string[]
@@ -26,14 +29,14 @@ interface Sample {
   inks: Record<string, number>
   families: Record<string, number>
   loaded: string[]
-  logo: Measured['logo']
+  logo: BrandMeasurement['logo']
   outside: string[]
   clipped: string[]
   overlaps: string[]
   fontSizes: number[]
 }
 
-export async function measure(page: Page, kit: Kit): Promise<Measured> {
+export async function measure(page: Page, kit?: Kit, logoUrls: string[] = kit?.logoUrls ?? []): Promise<Measured> {
   const s = await page.evaluate((logoUrls: string[]): Sample => {
     const add = (map: Record<string, number>, key: string, weight: number) => (map[key] = (map[key] ?? 0) + weight)
     const transparent = (c: string) => c === 'transparent' || /rgba\([^)]*,\s*0\)/.test(c)
@@ -41,7 +44,7 @@ export async function measure(page: Page, kit: Kit): Promise<Measured> {
     const W = window.innerWidth
     const H = window.innerHeight
 
-    // Painted colour under a 24px grid, pictures skipped (they are not the palette's to judge).
+    // Painted color under a 24px grid, pictures skipped (they are not the palette's to judge).
     const fills: Record<string, number> = {}
     const ground = [document.body, document.documentElement].map((el) => getComputedStyle(el).backgroundColor).find((c) => !transparent(c)) ?? 'rgb(255, 255, 255)'
     for (let y = 12; y < H; y += 24) {
@@ -69,7 +72,7 @@ export async function measure(page: Page, kit: Kit): Promise<Measured> {
       }
     }
 
-    // Text: colour and family by characters, size, and where it sits.
+    // Text: color and family by characters, size, and where it sits.
     const texts = [...document.body.querySelectorAll('*')].filter((el) => {
       const r = el.getBoundingClientRect()
       const st = getComputedStyle(el)
@@ -116,7 +119,7 @@ export async function measure(page: Page, kit: Kit): Promise<Measured> {
       }
     }
 
-    const isLogo = (url: string) => logoUrls.some((l) => url.startsWith(l))
+    const isLogo = (url: string) => logoUrls.includes(url.split(/[?#]/)[0] ?? '')
     const logos = [...document.body.querySelectorAll('*')].filter((el) =>
       el instanceof HTMLImageElement ? isLogo(el.currentSrc || el.src) : [...getComputedStyle(el).backgroundImage.matchAll(/url\(["']?([^"')]+)/g)].some((m) => isLogo(m[1] ?? '')),
     )
@@ -131,12 +134,22 @@ export async function measure(page: Page, kit: Kit): Promise<Measured> {
       overlaps,
       fontSizes,
     }
-  }, kit.logoUrls)
+  }, logoUrls)
 
+  return {
+    outside: s.outside,
+    clipped: s.clipped,
+    overlaps: s.overlaps,
+    fontSizes: s.fontSizes,
+    brand: kit && measureBrand(s, kit),
+  }
+}
+
+function measureBrand(s: Sample, kit: Kit): BrandMeasurement {
   const palette = paletteLabs(kit)
   const fill = adherence(s.fills, palette)
-  // Text counts at a fortieth of a grid point per character: enough to register a coloured headline.
-  const colour = adherence({ ...s.fills, ...Object.fromEntries(Object.entries(s.inks).map(([c, w]) => [`${c} `, w / 40])) }, palette, true)
+  // Text counts at a fortieth of a grid point per character: enough to register a colored headline.
+  const color = adherence({ ...s.fills, ...Object.fromEntries(Object.entries(s.inks).map(([c, w]) => [`${c} `, w / 40])) }, palette, true)
   const kitFonts = new Set(kit.fonts.map((f) => f.family.toLowerCase()))
   const chars = Object.values(s.families).reduce((a, b) => a + b, 0)
   const onBrand = Object.entries(s.families).filter(([f]) => kitFonts.has(f) && s.loaded.includes(f)).reduce((a, [, n]) => a + n, 0)
@@ -144,27 +157,23 @@ export async function measure(page: Page, kit: Kit): Promise<Measured> {
   return {
     fill: fill.share,
     ink: adherence(s.inks, palette).share,
-    colour: colour.share,
+    color: color.share,
     offPalette: fill.off.slice(0, 4).map(([c, w]) => `${c} ${Math.round((w / area) * 100)}%`),
     type: chars ? onBrand / chars : 1,
     offFonts: Object.keys(s.families).filter((f) => !kitFonts.has(f) || !s.loaded.includes(f)),
     logo: s.logo,
-    outside: s.outside,
-    clipped: s.clipped,
-    overlaps: s.overlaps,
-    fontSizes: s.fontSizes,
   }
 }
 
-// --- Colour matching, in CIELAB --------------------------------------------------------------------------------
+// --- Color matching, in CIELAB --------------------------------------------------------------------------------
 
 type Lab = [number, number, number]
 
-/** Within this CIE76 distance of a palette colour, tint or shade, a colour counts as the palette. */
+/** Within this CIE76 distance of a palette color, tint or shade, a color counts as the palette. */
 const MATCH_DELTA_E = 6
 /** Tints and shades up to this far toward white or black; further, everything is "a tint of something". */
 const MAX_MIX = 0.9
-/** Below this chroma a colour reads as neutral and carries no brand colour. */
+/** Below this chroma a color reads as neutral and carries no brand color. */
 const CHROMA = 12
 
 function lab([r, g, b]: number[]): Lab {
@@ -177,7 +186,7 @@ function lab([r, g, b]: number[]): Lab {
   return [116 * y - 16, 500 * (x - y), 200 * (y - z)]
 }
 
-/** Every palette colour with its tints and shades (plain white and black only where the kit has them). */
+/** Every palette color with its tints and shades (plain white and black only where the kit has them). */
 function paletteLabs(kit: Kit): Lab[] {
   return kit.palette.flatMap(({ hex }) => {
     const base = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16))
@@ -193,7 +202,7 @@ function paletteLabs(kit: Kit): Lab[] {
   })
 }
 
-/** Share of the weight in the palette, and the colours outside it, biggest first. */
+/** Share of the weight in the palette, and the colors outside it, biggest first. */
 function adherence(weights: Record<string, number>, palette: Lab[], chromaticOnly = false): { share: number; off: [string, number][] } {
   let total = 0
   let inside = 0
@@ -201,7 +210,7 @@ function adherence(weights: Record<string, number>, palette: Lab[], chromaticOnl
   for (const [color, weight] of Object.entries(weights)) {
     const m = /rgba?\(([\d.]+),\s*([\d.]+),\s*([\d.]+)(?:,\s*([\d.]+))?/.exec(color)
     if (!m) continue
-    // A translucent colour is read as laid over white.
+    // A translucent color is read as laid over white.
     const a = m[4] === undefined ? 1 : Number(m[4])
     const rgb = [m[1], m[2], m[3]].map((c) => Number(c) * a + 255 * (1 - a))
     const l = lab(rgb)

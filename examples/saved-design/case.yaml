@@ -1,0 +1,7 @@
+html: index.html
+viewport: { width: 960, height: 540 }
+prompt: Design a release announcement for developers introducing offline search.
+rules:
+  - The headline names the feature.
+  - The copy explains when a developer would use it.
+  - The page offers one clear next step.

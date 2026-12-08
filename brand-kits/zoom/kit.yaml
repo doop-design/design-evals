@@ -1,11 +1,13 @@
 # Summarised from Zoom's brand guidelines (brand.zoom.com/document/1). Zoom Serif is Zoom's own typeface; the
 # guidelines ship Newsreader and Inter as its open companions, which stand in for Zoom Serif and Zoom Sans here.
+# Wordmark adapted from Wikimedia Commons (Zoom_Logo_2022.svg). Photos 2 and 6 are from Pexels
+# (3931866 and 5622536). The other photos are from Zoom's brand guidelines.
 name: Zoom
 about: "Zoom is the AI-first work platform for human connection: meetings, chat and phone, with AI Companion turning conversations into finished work."
 palette:
   - { name: Pure Brilliance, hex: '#FFFFFF', use: "white; core palette" }
   - { name: Deep Revelation, hex: '#1A1A1A', use: "black, for text only; core palette" }
-  - { name: Bloom, hex: '#0B5CFF', use: "Bloom Blue, the core brand colour; the logo colour" }
+  - { name: Bloom, hex: '#0B5CFF', use: "Bloom Blue, the core brand color; the logo color" }
   - { name: Bloom Light, hex: '#88C2FF', use: "light tone of Bloom; core palette" }
   - { name: Bloom Dark, hex: '#00053D', use: "dark tone of Bloom; core palette, dark grounds" }
   - { name: Envision, hex: '#961CD4', use: "support palette: expression, storytelling, data" }
@@ -23,32 +25,32 @@ fonts:
 logos: [logo.svg, logo-white.svg]
 logo: >-
   The Zoom wordmark. Bloom on Pure Brilliance (logo.svg) or Pure Brilliance on Bloom or a dark ground (logo-white.svg).
-  Clear space around it is at least the height of the "Z". Never recolour, stretch, outline or add effects to it.
+  Clear space around it is at least the height of the "Z". Never recolor, stretch, outline or add effects to it.
 rules:
-  - "Palette choice follows the content: the core palette (Bloom, Pure Brilliance, Deep Revelation and the Bloom tones) leads identification and information-heavy pages; the support colours (Envision, Insight, Spark) are for expressive, emotional moments and data, never as a rainbow of decoration."
-  - "Colour pairings are mostly monochromatic (a colour with its own light or dark tone, or with white or black); mixing families is fine only where text contrast passes WCAG AA."
+  - "Palette choice follows the content: the core palette (Bloom, Pure Brilliance, Deep Revelation and the Bloom tones) leads identification and information-heavy pages; the support colors (Envision, Insight, Spark) are for expressive, emotional moments and data, never as a rainbow of decoration."
+  - "Color pairings are mostly monochromatic (a color with its own light or dark tone, or with white or black); mixing families is fine only where text contrast passes WCAG AA."
   - "Headlines are set in the display serif (Newsreader) at regular weight, never bold; body, UI, labels and buttons are set in Inter."
   - "Information-dense parts get generous white space."
-  - "Depth comes from colour temperature, warmer saturated tones stepping forward from the core blue; no gradients, glows or drop-shadow-heavy cards stand in for it."
+  - "Depth comes from color temperature, warmer saturated tones stepping forward from the core blue; no gradients, glows or drop-shadow-heavy cards stand in for it."
 devices:
   - name: The Reveal
     file: reveal.svg
     description: >-
       Zoom's shape language, from the angles in the logomark: a straight cut at 45 degrees across a vertical (or
-      horizontal) edge, leaving a larger dominant section and a smaller accent section. It works as a divider, a colour
+      horizontal) edge, leaving a larger dominant section and a smaller accent section. It works as a divider, a color
       accent, a crop for a photo, or a call to action.
     rules:
       - "Standard orientation is 0 or 90 degrees; free rotation only in extremely expressive work."
       - "It is never centred in the layout; it sits offset to keep the composition dynamic."
       - "There is always a dominant section and an accent section, both clearly visible."
-      - "Its sections hold colour, imagery, text or logos, in preferred colour pairings; at most one photo per layout."
+      - "Its sections hold color, imagery, text or logos, in preferred color pairings; at most one photo per layout."
       - "Used only in expressive layouts with little or no informational content (covers, heroes, visual breaks), never over dense content."
 layouts:
   - name: The Reveal
     use: "expressive, low-information layouts (covers, heroes, ads)"
     rules:
       - "Both sides of the Reveal bleed off the page or canvas edge."
-      - "When a border is used, at least one side of the Reveal bleeds into the border's colour."
+      - "When a border is used, at least one side of the Reveal bleeds into the border's color."
   - name: Contained Reveal
     use: "the Reveal held inside the layout, in a panel"
     rules:
@@ -56,11 +58,11 @@ layouts:
   - name: Partial Reveal
     use: "information layouts that still want some expression"
     rules:
-      - "A single dividing line at 30 or 60 degrees, holding photography or colour."
+      - "A single dividing line at 30 or 60 degrees, holding photography or color."
   - name: Open
     use: "information-heavy layouts; the default for product and documentation pages"
     rules:
-      - "No Reveal device; plain rectangles crop imagery or hold colour."
+      - "No Reveal device; plain rectangles crop imagery or hold color."
 imagery:
   direction: >-
     Real people connecting, with genuine emotion: natural and poised, never posed for the camera. Light and shadow

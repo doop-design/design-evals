@@ -1,6 +1,6 @@
 # Doop's brand, assembled from the product itself (github.com/doop-design/doop): the design tokens and type in
 # .context/DESIGN.md and src/styles.css, the Disc-D in src/components/Logo.tsx, the wave from the home hero, the
-# cursor colours in shared/types.ts, and the README's product shots as the image library.
+# cursor colors in shared/types.ts, and the README's product shots as the image library.
 name: Doop
 about: "Doop is the open-source multiplayer design canvas for people and AI agents. Designs are real HTML; Claude Code, Codex, Cursor or any MCP agent designs on the same canvas as you, live."
 palette:
@@ -13,12 +13,12 @@ palette:
   - { name: Ink Soft, hex: '#5F5E5B', use: "secondary text" }
   - { name: Ink Faint, hex: '#9C9B99', use: "quiet text, and the second half of a two-tone headline" }
   - { name: Brand, hex: '#0177D3', use: "the one accent: selection, focus and the live signal; never a large fill" }
-  - { name: Cursor Blue, hex: '#2743EE', use: "a person's or agent's cursor and name flag; the first presence colour" }
-  - { name: Cursor Green, hex: '#0E9F6E', use: "presence colour" }
-  - { name: Cursor Violet, hex: '#8B5CF6', use: "presence colour" }
-  - { name: Cursor Teal, hex: '#0E8A8A', use: "presence colour" }
-  - { name: Cursor Magenta, hex: '#D62A7E', use: "presence colour" }
-  - { name: Doop Agent, hex: '#E8432E', use: "the Doop Agent's own colour (its cursor, its 'designing' badge)" }
+  - { name: Cursor Blue, hex: '#2743EE', use: "a person's or agent's cursor and name flag; the first presence color" }
+  - { name: Cursor Green, hex: '#0E9F6E', use: "presence color" }
+  - { name: Cursor Violet, hex: '#8B5CF6', use: "presence color" }
+  - { name: Cursor Teal, hex: '#0E8A8A', use: "presence color" }
+  - { name: Cursor Magenta, hex: '#D62A7E', use: "presence color" }
+  - { name: Doop Agent, hex: '#E8432E', use: "the Doop Agent's own color (its cursor, its 'designing' badge)" }
   - { name: Wave Pink, hex: '#FF3EA5', use: "the wave only" }
   - { name: Wave Orange, hex: '#FF6A00', use: "the wave only" }
   - { name: Wave Yellow, hex: '#FFD400', use: "the wave only" }
@@ -33,11 +33,11 @@ logos: [logo.svg, mark.svg, mark-white.svg]
 logo: >-
   The Disc-D: a half-disc with a dot resting under its stem, the frame and the cursor beside it. logo.svg is the mark
   on its black rounded tile; the wordmark is that tile followed by "Doop" in Inter 800, the tile as tall as the
-  letters. mark.svg (black) and mark-white.svg are the bare glyph, for small inline use. Never recolour the tile,
+  letters. mark.svg (black) and mark-white.svg are the bare glyph, for small inline use. Never recolor the tile,
   outline it or add effects.
 rules:
-  - "White and quiet: a near-white ground, black ink, greys, and one accent blue. No warm cream, no dark mode for marketing, no colour washes behind text."
-  - "Colour comes from three places only: the brand blue as a signal, the presence colours on cursors and name flags, and the wave. Nothing else is coloured."
+  - "White and quiet: a near-white ground, black ink, greys, and one accent blue. No warm cream, no dark mode for marketing, no color washes behind text."
+  - "Color comes from three places only: the brand blue as a signal, the presence colors on cursors and name flags, and the wave. Nothing else is colored."
   - "The primary button is black (Ink) with white text, not blue. One primary per layout."
   - "Headlines are Inter at 400 or 500, sentence case, tight tracking; a headline may continue in Ink Faint after its first sentence. No bold or black weights except the wordmark, no all-caps."
   - "No borders on controls and cards: a 1px soft ring and a soft drop shadow draw edges. Corners are rounded (8px controls, 12px cards, 14px windows and panels)."
@@ -47,18 +47,18 @@ devices:
     file: wave.svg
     description: >-
       A row of tall vertical bars in a gradient from pink through orange, yellow and cream to sky and blue, blurred so
-      the bars melt into a glow that fades out toward the top. It is the brand's one colourful moment.
+      the bars melt into a glow that fades out toward the top. It is the brand's one colorful moment.
     rules:
       - "It glows from the bottom edge of the layout or from behind one focal element (a window, the prompt box); it never fills the whole background."
       - "It is blurred and soft-edged, never sharp bars or a hard gradient band."
       - "Text never sits on the wave; it stays on white or paper."
   - name: Live cursors
     description: >-
-      Multiplayer cursors: an arrow pointer with a rounded name flag in that person's or agent's presence colour
+      Multiplayer cursors: an arrow pointer with a rounded name flag in that person's or agent's presence color
       (white text), sitting on or near a design as if someone is editing it right now. A "designing…" badge in the
-      agent's colour marks the frame it works on.
+      agent's color marks the frame it works on.
     rules:
-      - "Each cursor has its own presence colour and a real name or agent name (Claude Code, ChatGPT, a first name)."
+      - "Each cursor has its own presence color and a real name or agent name (Claude Code, ChatGPT, a first name)."
       - "One to three cursors per layout, placed on the work, not in empty space."
   - name: Dot grid
     description: "The canvas ground: Canvas grey or Paper with small Dot-grey dots every 16-24px, the surface designs float on."

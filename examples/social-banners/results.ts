@@ -1,5 +1,5 @@
 import type { Ad } from './banner.ts'
-import type { Score } from './checks.ts'
+import type { Score } from '../../src/checks.ts'
 
 /**
  * A run's results, as eval platforms shape them: a run (an experiment) holds rows, one per banner, each with its

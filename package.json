@@ -3,13 +3,15 @@
   "version": "0.0.1",
   "private": true,
   "type": "module",
-  "description": "A minimal design eval: on-brand banners from a brand kit, checked by code and a judge",
+  "description": "Check designs against a brand kit using browser measurements and a model judge",
   "engines": {
     "node": ">=24"
   },
   "scripts": {
-    "eval": "node src/run.ts",
-    "report": "node src/report.ts",
+    "check": "node src/check.ts",
+    "example": "node examples/social-banners/run.ts",
+    "eval": "node examples/social-banners/run.ts",
+    "report": "node examples/social-banners/report.ts",
     "serve": "node src/serve.ts",
     "typecheck": "tsc --noEmit"
   },

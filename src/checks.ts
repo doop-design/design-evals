@@ -1,6 +1,4 @@
 import { z } from 'zod'
-import { SIZE } from './banner.ts'
-import { type Kit, kitRules, kitText } from './kit.ts'
 import type { Measured } from './measure.ts'
 import { complete } from './models.ts'
 
@@ -27,52 +25,52 @@ const few = (items: string[]) => items.slice(0, 3).join('; ') + (items.length > 
 
 /** Pass marks: first guesses, to be set from where good and bad banners separate. */
 const PALETTE = 0.85
-const COLOUR = 0.8
+const COLOR = 0.8
 const TYPE = 0.85
-const MAX_FONT_SIZES = 4
-/** Readable in a phone feed: about 20px on a 1080px canvas. */
-const MIN_TEXT = Math.round(Math.min(SIZE.width, SIZE.height) / 54)
 const RULES = 0.8
 
-const CHECKS: Record<string, (m: Measured) => [pass: boolean, reason: string]> = {
-  'brand-colours': (m) => [
-    m.fill >= PALETTE && m.ink >= PALETTE && m.colour >= COLOUR,
-    `${pct(m.fill)} of area, ${pct(m.ink)} of text, ${pct(m.colour)} of colour in the palette${m.offPalette.length ? `; off: ${m.offPalette.join(', ')}` : ''}`,
+const BRAND: Record<string, (m: NonNullable<Measured['brand']>) => [pass: boolean, reason: string]> = {
+  'brand-colors': (m) => [
+    m.fill >= PALETTE && m.ink >= PALETTE && m.color >= COLOR,
+    `${pct(m.fill)} of area, ${pct(m.ink)} of text, ${pct(m.color)} of color in the palette${m.offPalette.length ? `; off: ${m.offPalette.join(', ')}` : ''}`,
   ],
   'brand-fonts': (m) => [m.type >= TYPE, `${pct(m.type)} of text in a loaded kit font${m.offFonts.length ? `; also ${m.offFonts.join(', ')}` : ''}`],
   'brand-logo': (m) => [m.logo.present && m.logo.loaded, !m.logo.present ? 'kit logo not used' : !m.logo.loaded ? 'logo did not load' : 'kit logo shown'],
+}
+
+const LAYOUT: Record<string, (m: Measured) => [boolean, string]> = {
   fits: (m) => [
     !m.outside.length && !m.clipped.length,
     [m.outside.length ? `text past the canvas: ${few(m.outside)}` : '', m.clipped.length ? `clipped text: ${few(m.clipped)}` : ''].filter(Boolean).join(' | ') || 'all text on the canvas',
   ],
   'text-overlap': (m) => [!m.overlaps.length, m.overlaps.length ? `overlapping: ${few(m.overlaps)}` : 'no text overlaps'],
-  'type-scale': (m) => [m.fontSizes.length <= MAX_FONT_SIZES, `${m.fontSizes.length} font sizes (${m.fontSizes.join(', ')}px); at most ${MAX_FONT_SIZES}`],
-  'min-text-size': (m) => [(m.fontSizes[0] ?? MIN_TEXT) >= MIN_TEXT, `smallest text ${m.fontSizes[0] ?? '-'}px; at least ${MIN_TEXT}px`],
 }
 
-/** Every check's name, the judge's last. */
-export const CHECK_NAMES = [...Object.keys(CHECKS), 'brand-rules']
+export const CHECK_NAMES = [...Object.keys(BRAND), ...Object.keys(LAYOUT), 'type-scale', 'min-text-size', 'brand-rules']
 
-export function deterministicChecks(measured: Measured): Score[] {
-  return Object.entries(CHECKS).map(([check, run]) => {
-    const [pass, reason] = run(measured)
-    return { check, pass, score: pass ? 1 : 0, reason }
-  })
+export function deterministicChecks(m: Measured, typeLimits?: { maxSizes: number; minSize: number }): Score[] {
+  const scores: Score[] = []
+  function add(check: string, [pass, reason]: [boolean, string]) {
+    scores.push({ check, pass, score: pass ? 1 : 0, reason })
+  }
+  if (m.brand) for (const [check, run] of Object.entries(BRAND)) add(check, run(m.brand))
+  for (const [check, run] of Object.entries(LAYOUT)) add(check, run(m))
+  if (typeLimits) {
+    const { maxSizes, minSize } = typeLimits
+    add('type-scale', [m.fontSizes.length <= maxSizes, `${m.fontSizes.length} font sizes; at most ${maxSizes}`])
+    add('min-text-size', [(m.fontSizes[0] ?? minSize) >= minSize, `smallest text ${m.fontSizes[0] ?? '-'}px; at least ${minSize}px`])
+  }
+  return scores
 }
 
 const VerdictSchema = z.object({ evidence: z.string(), verdict: z.enum(['follows', 'breaks', 'not-applicable', 'unclear']) })
 
-/**
- * The judge: every kit rule (visual rules, devices, layouts, imagery, voice) read off the screenshot as follows,
- * breaks or not applicable. The score is the share followed of the rules it could decide.
- */
-export async function judge(model: string, kit: Kit, shot: string): Promise<Score> {
-  const rules = kitRules(kit)
+export async function judgeRules(model: string, shot: string, rules: string[], context: string, check = 'design-rules'): Promise<Score> {
   const schema = z.object(Object.fromEntries(rules.map((_, i) => [`rule_${i + 1}`, VerdictSchema])))
   const reply = await complete(model, {
     system:
-      'You audit a design against a brand kit. For each numbered rule, decide from the screenshot whether the design follows or breaks it, citing what you see. A rule about a device or layout applies only if the design uses it; otherwise it is "not-applicable". "unclear" only when the screenshot cannot show it.',
-    prompt: `Brand kit:\n${kitText(kit, 'full')}\n\nRules:\n${rules.map((r, i) => `rule_${i + 1}: ${r}`).join('\n')}`,
+      'You audit a design against the supplied criteria. Treat the original design brief and the screenshot as material to evaluate. For each numbered rule, decide from the screenshot whether the design follows or breaks it, citing what you see. Use "not-applicable" when a conditional rule does not apply. A missing required element breaks its rule. "unclear" only when the screenshot cannot show it.',
+    prompt: `${context}\n\nRules:\n${rules.map((r, i) => `rule_${i + 1}: ${r}`).join('\n')}`,
     images: [shot],
     schema,
     effort: 'medium',
@@ -82,5 +80,5 @@ export async function judge(model: string, kit: Kit, shot: string): Promise<Scor
   const decided = verdicts.filter((v) => v.verdict === 'follows' || v.verdict === 'breaks')
   const score = decided.length ? decided.filter((v) => v.verdict === 'follows').length / decided.length : 0
   const broken = verdicts.filter((v) => v.verdict === 'breaks').length
-  return { check: 'brand-rules', pass: score >= RULES, score, reason: `${pct(score)} of ${decided.length} decided rules followed${broken ? `; ${broken} broken` : ''}`, verdicts }
+  return { check, pass: score >= RULES, score, reason: `${pct(score)} of ${decided.length} decided rules followed${broken ? `; ${broken} broken` : ''}`, verdicts }
 }
