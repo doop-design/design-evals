@@ -1,0 +1,25 @@
+{
+  "name": "design-evals",
+  "version": "0.0.1",
+  "private": true,
+  "type": "module",
+  "description": "A minimal design eval: on-brand banners from a brand kit, checked by code and a judge",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "eval": "node src/run.ts",
+    "report": "node src/report.ts",
+    "serve": "node src/serve.ts",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "puppeteer-core": "^25.19.0",
+    "yaml": "^2.9.1",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.11",
+    "typescript": "^7.0.2"
+  }
+}
